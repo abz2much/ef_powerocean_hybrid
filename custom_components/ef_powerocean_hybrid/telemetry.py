@@ -7,6 +7,7 @@ import struct
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
 
+from .display import split_grid_power
 from .models import (
     REGISTER_SIZES,
     UNKNOWN_STATE,
@@ -102,6 +103,7 @@ class TelemetryData:
     solar_total: float | None = None
     grid_import_total: float | None = None
     grid_export_total: float | None = None
+    grid_power: float | None = None
     pv1_current: float | None = None
     pv1_voltage: float | None = None
     pv2_current: float | None = None
@@ -327,6 +329,12 @@ def calculate_derived_values(
     ]
     for pv_number, pv_power in enumerate(pv_powers, start=1):
         calculated[f"pv{pv_number}_power"] = pv_power
+
+    # Grid Power split into two positive values, for what reads import and export
+    # as separate powers.
+    calculated["grid_power_import"], calculated["grid_power_export"] = split_grid_power(
+        data.grid_power
+    )
 
     if calculate_solar_power:
         calculated["solar_power"] = (

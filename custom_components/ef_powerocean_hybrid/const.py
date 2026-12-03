@@ -416,6 +416,16 @@ SENSOR_MAP: list[SensorDef] = [
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,
     ),
+    *[
+        SensorDef(
+            key=key,
+            unit=UnitOfPower.WATT,
+            device_class=SensorDeviceClass.POWER,
+            state_class=SensorStateClass.MEASUREMENT,
+            derived_from="grid_power",
+        )
+        for key in ("grid_power_import", "grid_power_export")
+    ],
     SensorDef(
         key="solar_power",
         unit=UnitOfPower.WATT,

@@ -47,7 +47,7 @@ from .energy_processor import DEVICE_TOTAL_KEYS
 from .entity import EcoFlowBaseEntity
 from .fault_names import async_get_fault_names
 from .ids import system_id
-from .joined_sensor import JoinedSensor
+from .joined_sensor import GRID_POWER_PARTS, GridPowerPart, JoinedSensor
 from .models import EnergySensorDef, InverterModel, SensorDef
 from .telemetry import active_fault_codes
 
@@ -78,6 +78,9 @@ async def async_setup_entry(
     joined = [e for e in CATALOGUE_86 if e.kind == "joined"] if with_cloud else []
 
     skip = {e.key for e in joined}
+    # Split from the joined Grid Power, so they follow its source.
+    parts = GRID_POWER_PARTS if with_cloud else ()
+    skip.update(parts)
     if with_cloud and entry.options.get(CONF_MQTT, False):
         # The backup reserve is then one number for both sides (number.py).
         skip.add(BATTERY_RESERVE_REGISTER_KEY)
@@ -106,6 +109,7 @@ async def async_setup_entry(
         )
         for definition in joined
     )
+    async_add_entities(GridPowerPart(entry, key, coordinator, cloud) for key in parts)
     if with_cloud and cloud is not None:
         entry.async_on_unload(cloud_sensors(hass, entry, cloud, async_add_entities))
         if stop := active_schedule_sensor(hass, entry, cloud, async_add_entities):

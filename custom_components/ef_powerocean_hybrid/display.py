@@ -37,3 +37,16 @@ def shown_number(value: float, unit: str | None) -> int | float:
     if precision is None:
         return int(number)
     return round(number, precision) if precision else round(number)
+
+
+def split_grid_power(value: float | None) -> tuple[int | None, int | None]:
+    """Return Grid Power as import and export, both positive, in whole watts.
+
+    Grid Power is positive while importing. It is rounded as Grid Power is shown
+    before it is split, so import minus export is always what Grid Power shows,
+    and a reading that rounds to nothing is 0 on both sides, never -0.
+    """
+    if value is None:
+        return None, None
+    shown = int(shown_number(value, UnitOfPower.WATT))
+    return max(shown, 0), max(-shown, 0)

@@ -23,6 +23,8 @@ CLOUD_INVERTER = {e.key for e in CATALOGUE_86 if e.kind == "cloud" and not e.per
 CLOUD_PACK = {e.key for e in CATALOGUE_86 if e.kind == "cloud" and e.per_pack}
 CATALOGUE_KEYS = {e.key for e in CATALOGUE_86}
 CLOUD_COUNTERS = {"bat_charged_total_cloud", "bat_discharged_total_cloud"}
+# Split from the joined Grid Power, so there wherever Grid Power is.
+GRID_POWER_SPLIT = {"grid_power_import", "grid_power_export"}
 # Modbus sensors outside the catalogue's values: the inverter's own daily and
 # lifetime registers as reported, and the control and diagnostic sensors.
 MODBUS_EXTRAS = {
@@ -85,7 +87,7 @@ async def test_a_cloud_only_entry_has_exactly_the_cloud_values(
 
     assert (
         _sensor_keys(hass, cloud_entry, CLOUD_SN)
-        == JOINED | CLOUD_INVERTER | CLOUD_COUNTERS
+        == JOINED | GRID_POWER_SPLIT | CLOUD_INVERTER | CLOUD_COUNTERS
     )
     for pack in PACKS:
         assert _pack_keys(hass, cloud_entry, pack) == CLOUD_PACK

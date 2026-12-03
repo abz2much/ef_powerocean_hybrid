@@ -906,6 +906,9 @@ class SensorDef:
     # Data keys published as state attributes, such as the raw word a value is
     # decoded from.
     attribute_keys: tuple[str, ...] = ()
+    # The reading the value is calculated from: while it is distrusted, so is
+    # this value.
+    derived_from: str | None = None
 
 
 @dataclass(frozen=True)
