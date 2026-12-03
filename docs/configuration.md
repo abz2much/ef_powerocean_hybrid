@@ -109,6 +109,13 @@ Otherwise they show the cloud's value if the cloud reported it within the last
 otherwise they are
 unavailable. The `source` attribute says which source is shown.
 
+Grid Power is positive while importing and negative while exporting. Grid Power
+Import and Grid Power Export split it into two values that are never negative:
+one shows the import and the other 0, or the other way round. They are rounded
+as Grid Power is, so import minus export is always what Grid Power shows. They
+take Grid Power's value from the same source, and are unavailable whenever it
+is.
+
 The battery charged and discharged totals keep one source. It is Modbus for a
 system set up with Modbus, and the cloud for a system set up through the cloud
 alone, where their names end in "(cloud)". They never switch source, never go

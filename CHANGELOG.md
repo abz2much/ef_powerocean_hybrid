@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+### Added
+
+- Grid Power Import and Grid Power Export: Grid Power split into two sensors that
+  are never negative, in watts, so no template sensors are needed to split it by
+  its sign. With the cloud, they follow Grid Power's source.
+
 ## 1.0.0
 
 This is the first release. It combines two integrations into one, with its own domain

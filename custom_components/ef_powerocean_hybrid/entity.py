@@ -70,7 +70,10 @@ class EcoFlowBaseEntity[DefinitionT: EntityDef](CoordinatorEntity[EcoflowCoordin
         # A reading the checks show to be wrong, such as a system level of 0 while
         # the batteries are full (#200) or one that stopped updating (#227), is not
         # shown as if it were real.
-        if self._definition.key in self.coordinator.control.reading_checks.distrusted:
+        distrusted = self.coordinator.control.reading_checks.distrusted
+        if self._definition.key in distrusted:
+            return False
+        if getattr(self._definition, "derived_from", None) in distrusted:
             return False
         # Controls that only act while the device follows us carry a rule.
         if (

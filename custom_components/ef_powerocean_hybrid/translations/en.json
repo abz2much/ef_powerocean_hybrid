@@ -457,6 +457,12 @@
       "grid_power": {
         "name": "Grid Power"
       },
+      "grid_power_import": {
+        "name": "Grid Power Import"
+      },
+      "grid_power_export": {
+        "name": "Grid Power Export"
+      },
       "voltage_l1": {
         "name": "Inverter Voltage L1"
       },

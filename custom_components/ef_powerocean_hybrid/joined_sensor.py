@@ -18,9 +18,15 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .catalogue import HEARTBEAT_TIME, STREAM_TIME, CatalogueEntry, CloudSource
+from .catalogue import (
+    CATALOGUE_86,
+    HEARTBEAT_TIME,
+    STREAM_TIME,
+    CatalogueEntry,
+    CloudSource,
+)
 from .const import CONF_CLOUD_SERIAL, DOMAIN
-from .display import shown_number
+from .display import shown_number, split_grid_power
 from .ids import system_id
 from .models import InverterModel
 from .sources import Source, http_reading, modbus_reading, mqtt_reading, pick
@@ -92,11 +98,7 @@ class JoinedSensor(SensorEntity):
             http_limit=HTTP_LIMITS[self._source.time_key or STREAM_TIME],
         )
         shown = (
-            (
-                True,
-                shown_number(picked[0], self._attr_native_unit_of_measurement),
-                picked[1],
-            )
+            (True, self._shown_value(picked[0]), picked[1])
             if picked
             else (False, None, None)
         )
@@ -106,6 +108,10 @@ class JoinedSensor(SensorEntity):
         self._attr_available, self._attr_native_value, source = shown
         self._attr_extra_state_attributes = {"source": source}
         return True
+
+    def _shown_value(self, value: float) -> int | float:
+        """Return the picked value as the entity shows it."""
+        return shown_number(value, self._attr_native_unit_of_measurement)
 
     async def async_added_to_hass(self) -> None:
         self.update_from_sources()
@@ -128,3 +134,33 @@ class JoinedSensor(SensorEntity):
     @callback
     def _rechecked(self, _now: datetime) -> None:
         self._updated()
+
+
+GRID_POWER_PARTS: Final = ("grid_power_import", "grid_power_export")
+
+
+class GridPowerPart(JoinedSensor):
+    """Grid Power Import or Export: the joined Grid Power, split by its sign.
+
+    It reads Grid Power's own sources, so it takes the same value from the same
+    source, and is unavailable whenever Grid Power is. It is not an entry of the
+    catalogue of its own: the cloud's live stream feeds one key per datapoint.
+    """
+
+    def __init__(
+        self,
+        entry: ConfigEntry,
+        key: str,
+        modbus: EcoflowCoordinator | None,
+        cloud: CloudCoordinator | None,
+    ) -> None:
+        grid_power = next(e for e in CATALOGUE_86 if e.key == "grid_power")
+        super().__init__(entry, grid_power, modbus, cloud, precision=0)
+        self._attr_unique_id = f"{system_id(entry)}_{key}"
+        self._attr_translation_key = key
+        self._part = GRID_POWER_PARTS.index(key)
+
+    def _shown_value(self, value: float) -> int | float:
+        part = split_grid_power(value)[self._part]
+        # Never None: split_grid_power only returns None for no value.
+        return cast(int, part)
