@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Added
+
+- Battery energy by direction, for the Energy dashboard of Home Assistant
+  2026.12: Battery Charged From Grid, Battery Charged From Solar, Battery
+  Discharged To House and Battery Discharged To Grid, each as a lifetime total
+  and a daily sensor. They split the Modbus battery charged and discharged
+  totals by the energy flows, start at 0, and exist only on a system whose
+  battery totals come from Modbus. See
+  [Battery energy by direction](docs/configuration.md#battery-energy-by-direction).
+
+### Changed
+
+- The energy flows (Grid to battery, Solar to battery, Battery to house and the
+  others) now come from Modbus first, worked out from Solar, Grid and Battery
+  Power, with the cloud as backup, like house power. Their `source` attribute
+  says which is shown. Their entity IDs stay the same. A system with Modbus
+  alone now has them too.
+
 ### Fixed
 
 - The energy flows (Grid to house, Battery to grid and the others) split power
