@@ -51,6 +51,11 @@ SERVER_TIMEZONE = timezone(timedelta(hours=8))
 # Power of PV string n in the energy stream report
 PV_STRING_POWER = re.compile(r"^pv(\d+)Pwr$")
 
+# Models whose heartbeat pcsMeterPower is negative while importing, the opposite
+# of the energy stream's sysGridPwr. Seen on two single-phase systems: a live one
+# (daily means -777 W against +781 W) and niltrip/powerocean issue #82.
+INVERTED_METER_POWER = frozenset({PowerOceanModel.POWEROCEAN_SINGLE_PHASE})
+
 
 def _join_id(*parts: str) -> str:
     return "_".join(p for p in parts if p)
@@ -126,6 +131,7 @@ class _Context:
     main_sn: str
     model: str
     result: ParseResult
+    variant: PowerOceanModel | None = None
     # Inverter whose reports are read (differs from main_sn in dual systems)
     inverter_sn: str = ""
     # Number of PV strings of the inverter, if the heartbeat tells
@@ -181,6 +187,7 @@ def parse(response: dict[str, Any], main_sn: str, variant: str) -> ParseResult:
         model=MODEL_NAME_MAP[PowerOceanModel(variant)],
         result=result,
         inverter_sn=main_sn,
+        variant=PowerOceanModel(variant),
     )
 
     # Fields directly under "data": unique_id without report name
@@ -485,9 +492,17 @@ def _read_mppt(
         ctx.add(device, report, "mpptInsResist", resistance)
 
     for key, value in energy_flows(
-        solar_total, payload.get("pcsMeterPower"), payload.get("emsBpPower")
+        solar_total, _grid_power(ctx, payload), payload.get("emsBpPower")
     ):
         ctx.add(device, report, key, value)
+
+
+def _grid_power(ctx: _Context, payload: dict[str, Any]) -> Any:
+    """Return the heartbeat's grid power, positive while importing."""
+    power = payload.get("pcsMeterPower")
+    if ctx.variant in INVERTED_METER_POWER and isinstance(power, (int, float)):
+        return -power
+    return power
 
 
 def _first_mppt_heartbeat(payload: dict[str, Any]) -> dict[str, Any] | None:

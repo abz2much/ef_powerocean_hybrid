@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The energy flows (Grid to house, Battery to grid and the others) split power
+  the wrong way whenever they came from the cloud heartbeat rather than the
+  MQTT energy stream: in short gaps of the stream, or all the time with live
+  power off. On the PowerOcean Single Phase the heartbeat's grid power is
+  negative while importing, so imported power was shown as battery export. The
+  Grid power (heartbeat) sensor itself keeps the cloud's sign.
+
 ## 1.1.0
 
 ### Added
