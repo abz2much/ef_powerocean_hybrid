@@ -336,7 +336,7 @@ async def test_start_failure_keeps_the_integration_running(
     caplog: pytest.LogCaptureFixture,
     where: str,
 ) -> None:
-    """Not retried, as in the cloud integration: MQTT needs a reload."""
+    """The HTTP values stay; MQTT is tried again later."""
     api = FakeApi(fetch=[model86_response()])
     if where == "credentials":
         api.mqtt_credentials = EcoflowConnectionError("offline")
@@ -348,6 +348,102 @@ async def test_start_failure_keeps_the_integration_running(
     assert hybrid_entry.state is ConfigEntryState.LOADED
     assert hybrid_entry.runtime_data.cloud.mqtt is None
     assert "MQTT not started" in caplog.text
+
+
+async def _after_retry_delay(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.tick(timedelta(minutes=5, seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_start_retried_every_5_minutes_after_a_failure(
+    hass: HomeAssistant,
+    hybrid_entry: MockConfigEntry,
+    set_up_hybrid: SetUp,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Cloud not reachable right after a restart: MQTT starts later."""
+    api = FakeApi(fetch=[model86_response()])
+    api.mqtt_credentials = EcoflowConnectionError("offline")
+    await _setup(hass, hybrid_entry, set_up_hybrid, mqtt=True, api=api)
+    cloud = hybrid_entry.runtime_data.cloud
+    assert cloud.mqtt is None
+
+    # Still not reachable: tried again, warned only once
+    await _after_retry_delay(hass, freezer)
+    assert api.credential_requests == 2
+    assert cloud.mqtt is None
+    assert caplog.text.count("MQTT not started") == 1
+
+    api.mqtt_credentials = CREDENTIALS
+    await _after_retry_delay(hass, freezer)
+
+    assert api.credential_requests == 3
+    (client,) = FakeMqtt.instances
+    assert client.started
+    assert cloud.mqtt is client
+    assert "MQTT connected after a failed start" in caplog.text
+    # No more attempts once connected
+    await _after_retry_delay(hass, freezer)
+    assert api.credential_requests == 3
+
+
+async def test_no_retry_after_unload(
+    hass: HomeAssistant,
+    hybrid_entry: MockConfigEntry,
+    set_up_hybrid: SetUp,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    api = FakeApi(fetch=[model86_response()])
+    api.mqtt_credentials = EcoflowConnectionError("offline")
+    await _setup(hass, hybrid_entry, set_up_hybrid, mqtt=True, api=api)
+    assert await hass.config_entries.async_unload(hybrid_entry.entry_id)
+
+    api.mqtt_credentials = CREDENTIALS
+    await _after_retry_delay(hass, freezer)
+
+    assert api.credential_requests == 1
+    assert FakeMqtt.instances == []
+
+
+class _SlowRetryApi(FakeApi):
+    """Fails the first credentials request; holds the next until released."""
+
+    def __init__(self) -> None:
+        super().__init__(fetch=[model86_response()])
+        self.release = asyncio.Event()
+
+    async def async_mqtt_credentials(self) -> dict[str, Any]:
+        self.credential_requests += 1
+        if self.credential_requests == 1:
+            raise EcoflowConnectionError("offline")
+        await self.release.wait()
+        return CREDENTIALS
+
+
+async def test_an_unload_during_a_retry_leaves_no_client_running(
+    hass: HomeAssistant,
+    hybrid_entry: MockConfigEntry,
+    set_up_hybrid: SetUp,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    api = _SlowRetryApi()
+    await _setup(hass, hybrid_entry, set_up_hybrid, mqtt=True, api=api)
+    cloud = hybrid_entry.runtime_data.cloud
+    freezer.tick(timedelta(minutes=5, seconds=1))
+    async_fire_time_changed(hass)
+    await asyncio.sleep(0)
+    assert api.credential_requests == 2
+
+    assert await hass.config_entries.async_unload(hybrid_entry.entry_id)
+    api.release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert cloud.mqtt is None
+    assert all(client.stopped or not client.started for client in FakeMqtt.instances)
 
 
 async def test_no_mqtt_without_user_id(

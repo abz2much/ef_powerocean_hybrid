@@ -22,7 +22,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -88,6 +88,9 @@ CLOUD_MODEL = "86"
 CLOUD_SCAN_INTERVAL = timedelta(seconds=10)
 # How often the system is asked for its full state again (module firmware).
 MQTT_REFRESH_INTERVAL = timedelta(hours=6)
+# How long to wait before connecting again after the MQTT start failed, e.g.
+# because the cloud was not reachable right after a restart
+MQTT_RETRY_DELAY = timedelta(minutes=5)
 # How often the energy stream is asked for (option live power); the system
 # sends it for ~25 s after each request.
 ENERGY_STREAM_INTERVAL = timedelta(seconds=20)
@@ -225,6 +228,9 @@ class CloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.mqtt: PowerOceanMqtt | None = None
         self.modules: dict[int, ModuleVersion] = {}
         self._mqtt_refresh_unsub: Callable[[], None] | None = None
+        # Next attempt to start MQTT after a failed start
+        self._mqtt_retry_unsub: Callable[[], None] | None = None
+        self._mqtt_retrying = False
         self._energy_stream_unsub: Callable[[], None] | None = None
         # Charge limit, backup reserve and devSoc (see SOC_LIMITS).
         self.soc_limits: dict[str, int] = {}
@@ -341,7 +347,11 @@ class CloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # Optional MQTT connection, as powerocean_single_phase runs it.
 
     async def async_start_mqtt(self) -> None:
-        """Connect over MQTT; failures only log, and MQTT stays off until a reload."""
+        """Connect over MQTT.
+
+        A failure does not stop the integration: the values from the HTTP polling
+        stay, and the start is tried again every few minutes.
+        """
         if not self.api.user_id:
             _LOGGER.warning("MQTT: no user ID from the login, not connecting")
             return
@@ -370,8 +380,22 @@ class CloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
                 raise
         except (EcoflowApiError, OSError, ValueError, KeyError) as err:
-            _LOGGER.warning("MQTT not started: %s", err)
+            if self._mqtt_retrying:
+                _LOGGER.debug("MQTT still not started: %s", err)
+            else:
+                _LOGGER.warning(
+                    "MQTT not started, trying again every %d minutes: %s",
+                    MQTT_RETRY_DELAY.total_seconds() // 60,
+                    err,
+                )
+            self._mqtt_retrying = True
+            self._mqtt_retry_unsub = async_call_later(
+                self.hass, MQTT_RETRY_DELAY, self._async_retry_mqtt
+            )
             return
+        if self._mqtt_retrying:
+            _LOGGER.info("MQTT connected after a failed start")
+            self._mqtt_retrying = False
         self.mqtt = client
         self._mqtt_refresh_unsub = async_track_time_interval(
             self.hass, self._async_request_full_state, MQTT_REFRESH_INTERVAL
@@ -388,8 +412,23 @@ class CloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The settings become available
         self.async_update_listeners()
 
+    @callback
+    def _async_retry_mqtt(self, _now: datetime) -> None:
+        """Try to start MQTT again after a failed start.
+
+        As an entry task, so an unload cancels a start still connecting.
+        """
+        self._mqtt_retry_unsub = None
+        if self.mqtt is None:
+            cast(ConfigEntry, self.config_entry).async_create_background_task(
+                self.hass, self.async_start_mqtt(), f"{DOMAIN} MQTT retry"
+            )
+
     async def async_stop_mqtt(self) -> None:
-        """Close the MQTT connection, if any."""
+        """Close the MQTT connection, if any, and stop trying to start it."""
+        if self._mqtt_retry_unsub:
+            self._mqtt_retry_unsub()
+            self._mqtt_retry_unsub = None
         if self._mqtt_refresh_unsub:
             self._mqtt_refresh_unsub()
             self._mqtt_refresh_unsub = None
