@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from custom_components.ef_powerocean_hybrid import const
+from custom_components.ef_powerocean_hybrid.battery_flows import FLOW_KEYS
 from custom_components.ef_powerocean_hybrid.catalogue import (
     CATALOGUE_86,
     cloud_value,
@@ -41,6 +42,8 @@ def test_the_joined_values_are_the_proven_pairs() -> None:
         "battery_soc",
         "voltage_l1",
         "frequency",
+        # The flows: the same calculation on both sides (battery_flows.py).
+        *FLOW_KEYS,
     }
 
 
@@ -73,6 +76,8 @@ def test_joined_values_name_the_report_time_that_shows_freshness() -> None:
         "battery_soc": "heartbeatUpdateTime",
         "voltage_l1": "heartbeatUpdateTime",
         "frequency": "heartbeatUpdateTime",
+        # The heartbeat's flows, which the energy stream also updates.
+        **dict.fromkeys(FLOW_KEYS, "heartbeatUpdateTime"),
     }
 
 

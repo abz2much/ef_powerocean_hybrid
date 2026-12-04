@@ -17,6 +17,7 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 
+from .battery_flows import FLOW_KEYS
 from .models import (
     SINGLE_PHASE_MODELS,
     UNKNOWN_STATE,
@@ -425,6 +426,17 @@ SENSOR_MAP: list[SensorDef] = [
             derived_from="grid_power",
         )
         for key in ("grid_power_import", "grid_power_export")
+    ],
+    # The energy flows, calculated from Solar, Grid and Battery Power; none while
+    # one of those is distrusted (coordinator._with_flows).
+    *[
+        SensorDef(
+            key=key,
+            unit=UnitOfPower.WATT,
+            device_class=SensorDeviceClass.POWER,
+            state_class=SensorStateClass.MEASUREMENT,
+        )
+        for key in FLOW_KEYS
     ],
     SensorDef(
         key="solar_power",

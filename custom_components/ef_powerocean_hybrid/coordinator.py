@@ -24,6 +24,7 @@ from pymodbus.exceptions import ModbusException
 
 from . import outage
 from .announcer import Announcer
+from .battery_flows import modbus_flows
 from .const import (
     ATTR_FROM,
     ATTR_MODE,
@@ -1348,6 +1349,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ),
             )
             result.update(calculated_results)
+            result = self._with_flows(result)
             result = self._energy_processor.clamp_calculated(
                 result, self._last_checked_data, is_daily_reset=is_daily_reset
             )
@@ -1416,6 +1418,29 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if integrator.active:
             result.update(integrator.totals())
         return result
+
+    def _with_flows(self, result: dict[str, Any]) -> dict[str, Any]:
+        """Return *result* with the energy flows from Solar, Grid and Battery Power.
+
+        A reading the checks distrust, such as one frozen while the inverter
+        stalls, is taken as missing, so every flow is: the joined flows then show
+        the cloud's. The checks run later in the poll, so this is the last poll's
+        verdict, as for grid energy.
+        """
+        distrusted = self.control.reading_checks.distrusted
+
+        def reading(key: str) -> float | None:
+            value = result.get(key)
+            if key in distrusted or not isinstance(value, (int, float)):
+                return None
+            return float(value)
+
+        return {
+            **result,
+            **modbus_flows(
+                reading("solar_power"), reading("grid_power"), reading("battery_power")
+            ),
+        }
 
     def _hold_battery_capacity(self, capacity_wh: float | None) -> float | None:
         """Return a plausible capacity, else the last one read.

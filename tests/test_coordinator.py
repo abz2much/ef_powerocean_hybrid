@@ -25,6 +25,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.ef_powerocean_hybrid import const, models, outage
 from custom_components.ef_powerocean_hybrid import coordinator as coordinator_module
 from custom_components.ef_powerocean_hybrid.announcer import Announcer
+from custom_components.ef_powerocean_hybrid.battery_flows import FLOW_KEYS
 from custom_components.ef_powerocean_hybrid.control import ControlManager
 from custom_components.ef_powerocean_hybrid.coordinator import EcoflowConfigEntry
 from custom_components.ef_powerocean_hybrid.energy_processor import EnergyProcessor
@@ -2258,3 +2259,59 @@ def test_calculated_grid_energy_survives_a_restart(
         "grid_import_total": 0.0,
         "grid_export_total": 0.01,
     }
+
+
+def test_each_poll_publishes_the_flows(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2026, 12, 4, 6, 17, tzinfo=UTC)
+
+    data = run_update(
+        coordinator,
+        {"solar_power": 0.0, "grid_power": 1883.0, "battery_power": 1394.0},
+        now,
+        monkeypatch,
+    )
+
+    assert data["grid_to_battery"] == pytest.approx(1394.0)
+    assert data["grid_to_house"] == pytest.approx(489.0)
+    assert data["battery_to_grid"] == 0.0
+
+
+def test_a_distrusted_input_drops_every_flow(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stalled inverter can show a Grid Power frozen at some value (#227)."""
+    checks = coordinator.control.reading_checks
+    checks.distrusted = frozenset({"grid_power"})
+    monkeypatch.setattr(checks, "run", Mock())
+
+    data = run_update(
+        coordinator,
+        {"solar_power": 0.0, "grid_power": 1883.0, "battery_power": 1394.0},
+        datetime(2026, 12, 4, 6, 17, tzinfo=UTC),
+        monkeypatch,
+    )
+
+    assert all(data[key] is None for key in FLOW_KEYS)
+
+
+def test_flows_use_the_calculated_solar_power(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The solar register reads 0 W on some inverters; the flows use the derived one."""
+    coordinator._ena_calc_solar_power = True
+    monkeypatch.setattr(
+        coordinator_module,
+        "calculate_derived_values",
+        Mock(return_value={"solar_power": 1000.0}),
+    )
+
+    data = run_update(
+        coordinator,
+        {"solar_power": 0.0, "grid_power": 0.0, "battery_power": 1000.0},
+        datetime(2026, 12, 4, 12, tzinfo=UTC),
+        monkeypatch,
+    )
+
+    assert data["solar_to_battery"] == pytest.approx(1000.0)

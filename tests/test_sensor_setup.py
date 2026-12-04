@@ -9,6 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ef_powerocean_hybrid import const, sensor
+from custom_components.ef_powerocean_hybrid.battery_flows import FLOW_KEYS
 from custom_components.ef_powerocean_hybrid.models import (
     DeviceIdentity,
     InverterModel,
@@ -54,3 +55,32 @@ async def test_nothing_known_is_unknown_not_zero(hass) -> None:
 
     assert entity.native_value is None
     assert entity.extra_state_attributes == {"source": None}
+
+
+async def test_a_modbus_only_entry_has_the_flow_sensors(hass) -> None:
+    """The flows come from Modbus alone when there is no cloud."""
+    coordinator = SimpleNamespace(
+        control=SimpleNamespace(
+            reserve_native=False, reserve_in_force=(None, None), status=None
+        ),
+        data={},
+        inverter_model=InverterModel.POWEROCEAN_THREE_PHASE,
+        identity=DeviceIdentity(),
+        limits={const.CONF_BATTERY_COUNT: 1},
+        connected=True,
+        last_update_success=True,
+    )
+    entry = MockConfigEntry(domain=const.DOMAIN, entry_id="flows")
+    entry.add_to_hass(hass)
+    entry.runtime_data = HybridData(modbus=cast(Any, coordinator))
+    added: list = []
+
+    await sensor.async_setup_entry(hass, entry, cast(AddEntitiesCallback, added.extend))
+
+    flows = {
+        entity._definition.key: entity._definition
+        for entity in added
+        if entity._definition.key in FLOW_KEYS
+    }
+    assert set(flows) == set(FLOW_KEYS)
+    assert {definition.unit for definition in flows.values()} == {"W"}

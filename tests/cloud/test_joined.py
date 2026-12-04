@@ -20,7 +20,8 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.ef_powerocean_hybrid import const
-from custom_components.ef_powerocean_hybrid.catalogue import CATALOGUE_86
+from custom_components.ef_powerocean_hybrid.battery_flows import FLOW_KEYS
+from custom_components.ef_powerocean_hybrid.catalogue import CATALOGUE_86, cloud_value
 from custom_components.ef_powerocean_hybrid.coordinator import EcoflowCoordinator
 from custom_components.ef_powerocean_hybrid.joined_sensor import JoinedSensor
 from custom_components.ef_powerocean_hybrid.sources import Reading
@@ -36,6 +37,7 @@ JOINED = (
     "battery_soc",
     "voltage_l1",
     "frequency",
+    *FLOW_KEYS,
 )
 
 
@@ -119,6 +121,49 @@ async def test_the_cloud_takes_over_when_modbus_fails(
         float(state.state)
         == hybrid_entry.runtime_data.cloud.data[f"{CLOUD_SN}_sysLoadPwr"]
     )
+
+
+@pytest.mark.parametrize("key", FLOW_KEYS)
+async def test_a_flow_falls_back_to_the_cloud_when_modbus_fails(
+    hass: HomeAssistant,
+    hybrid_entry: MockConfigEntry,
+    set_up_hybrid: SetUp,
+    key: str,
+) -> None:
+    api = FakeApi(fetch=[_stream_at("2026-11-19 20:00:00")])
+    await set_up_hybrid(hybrid_entry, api)
+    await _cloud_fresh(hass, hybrid_entry, api)
+
+    await _fail_modbus(hass, hybrid_entry)
+    state = _state(hass, key)
+
+    source = next(entry.cloud for entry in CATALOGUE_86 if entry.key == key)
+    assert source is not None
+    assert state.attributes["source"] == "cloud"
+    assert float(state.state) == pytest.approx(
+        cloud_value(hybrid_entry.runtime_data.cloud.data, CLOUD_SN, source), abs=0.5
+    )
+
+
+async def test_the_flows_keep_their_entity_ids(
+    hass: HomeAssistant, hybrid_entry: MockConfigEntry, set_up_hybrid: SetUp
+) -> None:
+    """An entry upgraded from 1.1.0 has the flows as cloud sensors already."""
+    hybrid_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    kept = registry.async_get_or_create(
+        "sensor",
+        const.DOMAIN,
+        f"{SERIAL}_grid_to_battery",
+        suggested_object_id="outdoor_ecoflow_powerocean_grid_to_battery",
+        config_entry=hybrid_entry,
+    ).entity_id
+
+    await set_up_hybrid(hybrid_entry, FakeApi(fetch=[model86_response()]))
+
+    assert _entity_id(hass, "grid_to_battery") == kept
+    component = hass.data["entity_components"]["sensor"]
+    assert isinstance(component.get_entity(kept), JoinedSensor)
 
 
 async def test_a_stale_cloud_and_no_modbus_is_unavailable(
