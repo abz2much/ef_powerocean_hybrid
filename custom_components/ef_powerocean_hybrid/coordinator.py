@@ -386,6 +386,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_checked_data = self._energy_processor.change_offsets(
             self._energy_offsets, self._last_checked_data
         )
+        self._directions.align(self._last_checked_data)
         self._state_loaded = True
 
     def _load_stored_state(self, stored: dict[str, Any]) -> None:

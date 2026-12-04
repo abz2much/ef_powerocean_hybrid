@@ -135,6 +135,9 @@ class DirectionSplitter:
             return
         rise = value - previous
         if rise == 0:
+            # As the energy processor does: a rise is judged by the time since
+            # the last read, not since the last rise.
+            self.counted_at[side.name] = now
             return
         hours = max((now - since).total_seconds(), 0) / 3600
         if rise > max_w * hours / 1000 + ENERGY_RESOLUTION_KWH:
@@ -175,6 +178,17 @@ class DirectionSplitter:
         self.pending[side.name] = 0.0
         self.mix[side.name] = weights
         self.accumulated[first] = self.accumulated[second] = 0.0
+
+    def align(self, totals: Mapping[str, Any]) -> None:
+        """Take the battery totals loaded at start as the counters' baseline.
+
+        A start that applied a new offset and then failed to connect saved the
+        moved total without the correction, so a gap between the saved counter
+        and the loaded total is no energy.
+        """
+        for side in _SIDES:
+            if (value := _number(totals.get(side.total))) is not None:
+                self.counters[side.name] = value
 
     def dump_state(self) -> dict[str, Any]:
         return {

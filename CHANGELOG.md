@@ -19,6 +19,9 @@
   Power, with the cloud as backup, like house power. Their `source` attribute
   says which is shown. Their entity IDs stay the same. A system with Modbus
   alone now has them too.
+- On a system set up through the cloud alone, the energy flows are now shown
+  in whole watts. They are unavailable until the cloud has reported once since
+  start, and whenever its report is more than 120 seconds old.
 
 ### Fixed
 

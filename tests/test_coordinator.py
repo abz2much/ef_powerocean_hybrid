@@ -2390,3 +2390,41 @@ def test_the_direction_totals_survive_a_restart(
     assert coordinator._directions.totals["bat_charged_from_grid_total"] == (
         pytest.approx(0.01)
     )
+
+
+def test_an_offset_saved_by_a_failed_start_moves_no_direction(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review finding: a start that fails to connect saves the moved total.
+
+    The offset change is not seen again at the next start, so the splitter must
+    take the loaded total as its starting point, not share the jump out.
+    """
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    run_update(coordinator, _battery_frame(100.0), start, monkeypatch)
+    run_update(
+        coordinator, _battery_frame(100.0), start + timedelta(seconds=5), monkeypatch
+    )
+    # A start with a new offset: loaded, offset applied, then the connect fails.
+    coordinator._energy_offsets = {"bat_charged_total": 2.0}
+    coordinator._store = SimpleNamespace(
+        async_load=AsyncMock(return_value=coordinator._persisted_state()),
+        async_delay_save=Mock(),
+    )
+    asyncio.run(coordinator.async_load_persisted_state())
+    saved = coordinator._persisted_state()
+
+    # The next start, an hour later, with the same offset.
+    coordinator._energy_processor = EnergyProcessor(coordinator.limits)
+    coordinator._directions = DirectionSplitter()
+    coordinator._store = SimpleNamespace(
+        async_load=AsyncMock(return_value=saved), async_delay_save=Mock()
+    )
+    asyncio.run(coordinator.async_load_persisted_state())
+    data = run_update(
+        coordinator, _battery_frame(100.0), start + timedelta(hours=1), monkeypatch
+    )
+
+    assert data["bat_charged_total"] == pytest.approx(102.0)
+    assert data["bat_charged_from_grid_total"] == 0.0
+    assert data["bat_charged_from_solar_total"] == 0.0
