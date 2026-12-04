@@ -141,8 +141,9 @@ HEARTBEAT_JITTER_S: Final = 2
 # A write this recent still holds the deadline off, so a command rides on it rather
 # than sending one of its own.
 HEARTBEAT_REUSE_S: Final = 10
-# How long one write may spend being retried, all attempts together. Below
-# HEARTBEAT_INTERVAL_S, so the retries are over before the next write is due.
+# How long one write may spend waiting between its retries, all waits together.
+# Below HEARTBEAT_INTERVAL_S. The attempts themselves take longer: one request
+# may take a timeout, a reconnect and a resend.
 HEARTBEAT_RETRY_TOTAL_S: Final = 15
 # The shortest gap between two writes. Only reached after a failed one, where the
 # deadline has kept running and waiting a full interval would risk passing it.

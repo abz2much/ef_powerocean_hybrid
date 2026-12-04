@@ -594,8 +594,18 @@ def test_how_long_readings_stood_still_survives_a_short_restart() -> None:
 
 @pytest.mark.parametrize(
     "saved_at",
-    (T0 + timedelta(seconds=5 * 29), None),
-    ids=("saved before a long restart", "saved without a time"),
+    (
+        T0 + timedelta(seconds=5 * 29),
+        None,
+        T0 + timedelta(hours=2),
+        (T0 + timedelta(seconds=5 * 29)).replace(tzinfo=None),
+    ),
+    ids=(
+        "saved before a long restart",
+        "saved without a time",
+        "saved in the future",
+        "saved without a time zone",
+    ),
 )
 def test_a_long_restart_does_not_count_as_standing_still(
     saved_at: datetime | None,

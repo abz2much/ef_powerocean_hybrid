@@ -603,8 +603,9 @@ class ReadingChecks:
     ) -> None:
         """Restore what the checks learned before a restart.
 
-        State without *saved_at*, as from 2.10.0, counts as after a long restart. A
-        check whose stored state cannot be read starts afresh, as on first use.
+        State without *saved_at*, as from 1.2.0 and earlier, counts as after a
+        long restart. A check whose stored state cannot be read starts afresh,
+        as on first use.
         """
         short = (
             saved_at is not None
