@@ -22,12 +22,14 @@ def _read_only_info(**fields: Any) -> MappingProxyType[str, Any]:
 
 def _device_info(firmware: str | None) -> Any:
     coordinator = SimpleNamespace(
-        identity=SimpleNamespace(serial_number="TEST-SERIAL", firmware_version=firmware),
+        identity=SimpleNamespace(
+            serial_number="TEST-SERIAL", firmware_version=firmware
+        ),
         inverter_model=SimpleNamespace(traits=SimpleNamespace(display_name="Model")),
     )
     owner = SimpleNamespace(coordinator=coordinator, _system_id="system")
     with patch.object(entity, "DeviceInfo", _read_only_info):
-        return entity.EcoFlowBaseEntity.device_info.fget(owner)
+        return vars(entity.EcoFlowBaseEntity)["device_info"].fget(owner)
 
 
 def test_the_firmware_is_passed_in_as_the_info_is_made() -> None:

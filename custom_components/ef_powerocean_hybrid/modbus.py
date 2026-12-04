@@ -160,6 +160,10 @@ class ConnectionLost(ModbusException):
     again on a new connection may well work.
     """
 
+    def __init__(self, message: str) -> None:
+        # Unannotated in pymodbus 3.13.1, the version Home Assistant pins.
+        super().__init__(message)  # type: ignore[no-untyped-call]
+
 
 class DeviceRefused(Exception):
     """A link's report that the device answered with a Modbus exception response."""

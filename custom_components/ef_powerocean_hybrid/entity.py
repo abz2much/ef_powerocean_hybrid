@@ -41,7 +41,7 @@ class EcoFlowBaseEntity[DefinitionT: EntityDef](CoordinatorEntity[EcoflowCoordin
         # Device infos are dataclasses from Home Assistant 2027.12 on, so the
         # firmware is passed in rather than set as a key afterwards. Left out
         # while unknown, so it does not clear a version the registry holds.
-        firmware = (
+        firmware: DeviceInfo = (
             {"sw_version": identity.firmware_version}
             if identity.firmware_version
             else {}
