@@ -25,6 +25,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.ef_powerocean_hybrid import const, models, outage
 from custom_components.ef_powerocean_hybrid import coordinator as coordinator_module
 from custom_components.ef_powerocean_hybrid.announcer import Announcer
+from custom_components.ef_powerocean_hybrid.battery_directions import (
+    DIRECTION_KEYS,
+    DirectionSplitter,
+)
 from custom_components.ef_powerocean_hybrid.battery_flows import FLOW_KEYS
 from custom_components.ef_powerocean_hybrid.control import ControlManager
 from custom_components.ef_powerocean_hybrid.coordinator import EcoflowConfigEntry
@@ -77,6 +81,7 @@ def coordinator():
     instance._ena_calc_solar_power = False
     instance._ena_calc_grid_energy = False
     instance._grid_energy = GridEnergyIntegrator()
+    instance._directions = DirectionSplitter()
     instance.inverter_model = const.DEFAULT_INVERTER_MODEL
     instance._register_blocks = const.register_blocks_for(instance.inverter_model)
     instance._registers_by_key = {
@@ -2315,3 +2320,73 @@ def test_flows_use_the_calculated_solar_power(
     )
 
     assert data["solar_to_battery"] == pytest.approx(1000.0)
+
+
+def _battery_frame(charged: float) -> dict[str, float]:
+    """Charging 1 kW from the grid, with no sun."""
+    return {
+        "solar_power": 0.0,
+        "grid_power": 1000.0,
+        "battery_power": 1000.0,
+        "bat_charged_total": charged,
+        "bat_discharged_total": 50.0,
+    }
+
+
+def test_each_poll_publishes_the_direction_totals(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    run_update(coordinator, _battery_frame(100.0), start, monkeypatch)
+    run_update(
+        coordinator, _battery_frame(100.0), start + timedelta(seconds=5), monkeypatch
+    )
+
+    data = run_update(
+        coordinator, _battery_frame(100.01), start + timedelta(seconds=10), monkeypatch
+    )
+
+    assert data["bat_charged_from_grid_total"] == pytest.approx(0.01)
+    assert data["bat_charged_from_solar_total"] == 0.0
+    assert set(DIRECTION_KEYS) <= set(data)
+
+
+def test_an_offset_change_moves_no_direction(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    run_update(coordinator, _battery_frame(100.0), start, monkeypatch)
+    run_update(
+        coordinator, _battery_frame(100.0), start + timedelta(seconds=5), monkeypatch
+    )
+    coordinator._last_checked_data = coordinator._energy_processor.change_offsets(
+        {"bat_charged_total": 500.0}, coordinator._last_checked_data
+    )
+
+    data = run_update(
+        coordinator, _battery_frame(100.01), start + timedelta(seconds=10), monkeypatch
+    )
+
+    assert data["bat_charged_total"] == pytest.approx(600.01)
+    assert data["bat_charged_from_grid_total"] == 0.0
+
+
+def test_the_direction_totals_survive_a_restart(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    run_update(coordinator, _battery_frame(100.0), start, monkeypatch)
+    run_update(
+        coordinator, _battery_frame(100.0), start + timedelta(seconds=5), monkeypatch
+    )
+    run_update(
+        coordinator, _battery_frame(100.01), start + timedelta(seconds=10), monkeypatch
+    )
+    saved = coordinator._persisted_state()
+
+    coordinator._directions = DirectionSplitter()
+    coordinator._load_stored_state(saved)
+
+    assert coordinator._directions.totals["bat_charged_from_grid_total"] == (
+        pytest.approx(0.01)
+    )

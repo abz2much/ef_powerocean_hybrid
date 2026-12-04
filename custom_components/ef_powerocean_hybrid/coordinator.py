@@ -24,6 +24,7 @@ from pymodbus.exceptions import ModbusException
 
 from . import outage
 from .announcer import Announcer
+from .battery_directions import DirectionSplitter
 from .battery_flows import modbus_flows
 from .const import (
     ATTR_FROM,
@@ -218,6 +219,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             CONF_CALC_GRID_ENERGY, False
         )
         self._grid_energy = GridEnergyIntegrator()
+        self._directions = DirectionSplitter()
         self.inverter_model = InverterModel(
             config_entry.options.get(CONF_INVERTER_MODEL, DEFAULT_INVERTER_MODEL)
         )
@@ -372,6 +374,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             **self.control.dump_state(),
             **self._energy_processor.dump_state(),
             "grid_energy": self._grid_energy.dump_state(),
+            "battery_directions": self._directions.dump_state(),
         }
 
     async def async_load_persisted_state(self) -> None:
@@ -407,6 +410,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_checked_time = parse_datetime(stored.get("last_checked_time"))
         self._energy_processor.load_state(stored)
         self._grid_energy.load_state(stored.get("grid_energy"))
+        self._directions.load_state(stored.get("battery_directions"))
 
     # ── Connection ────────────────────────────────────────────────────────────
 
@@ -1336,6 +1340,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._last_checked_data,
                 self._last_checked_time,
             )
+            result.update(self._direction_totals(result))
             result.update(self._energy_processor.raw_daily_values(raw_data))
             result.update(self._energy_processor.raw_total_values(raw_data))
             result.update(self._device_info_values())
@@ -1418,6 +1423,23 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if integrator.active:
             result.update(integrator.totals())
         return result
+
+    def _direction_totals(self, result: Mapping[str, Any]) -> dict[str, float]:
+        """Share the battery totals' rises between the directions.
+
+        The flows are the last poll's: this poll's are worked out after the daily
+        counters, which need the direction totals first. A total corrected since
+        the last poll (an offset, a device value taken) is not shared.
+        """
+        return self._directions.update(
+            charged=result.get("bat_charged_total"),
+            discharged=result.get("bat_discharged_total"),
+            flows=self._last_checked_data,
+            now=dt.now(),
+            corrected=self._energy_processor.pop_corrected(),
+            max_charge_w=self.limits[CONF_MAX_BATTERY_CHARGED_POWER],
+            max_discharge_w=self.limits[CONF_MAX_BATTERY_DISCHARGED_POWER],
+        )
 
     def _with_flows(self, result: dict[str, Any]) -> dict[str, Any]:
         """Return *result* with the energy flows from Solar, Grid and Battery Power.

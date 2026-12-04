@@ -1049,3 +1049,55 @@ def test_offsets_are_saved_with_the_state_they_are_part_of(
 )
 def test_a_damaged_offset_corrects_nothing(stored: object) -> None:
     assert offsets_from(stored) == {}
+
+
+# Corrections: a total moved without energy flowing, which the battery direction
+# split must not share out (battery_directions.py).
+
+
+def test_an_offset_change_is_a_correction(processor: EnergyProcessor) -> None:
+    processor.change_offsets(
+        {"bat_charged_total": 5.0},
+        {"bat_charged_total": 100.0, "bat_charged_total_raw": 95.0},
+    )
+
+    assert processor.pop_corrected() == {"bat_charged_total"}
+    assert processor.pop_corrected() == frozenset()
+
+
+def test_taking_the_device_total_is_a_correction(processor: EnergyProcessor) -> None:
+    processor.held["bat_charged_total"] = HeldTotal(100.0, 200.0, None)
+
+    processor.take_device_totals(["bat_charged_total"])
+
+    assert processor.pop_corrected() == {"bat_charged_total"}
+
+
+def test_a_confirmed_first_read_is_a_correction(
+    processor: EnergyProcessor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    poll_sequence(
+        processor,
+        [(POLL, 0.0), (POLL, 0.0), (POLL, 4296.8), (POLL, 4296.81)],
+        monkeypatch,
+    )
+
+    assert processor.pop_corrected() == {"solar_total"}
+
+
+def test_a_total_freed_from_a_held_zero_is_a_correction(
+    old_zero: EnergyProcessor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    poll_sequence(old_zero, counting(4296.8, 60), monkeypatch, baseline=0.0)
+
+    assert old_zero.pop_corrected() == {"solar_total"}
+
+
+def test_a_normal_rise_is_no_correction(
+    processor: EnergyProcessor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    poll_sequence(
+        processor, [(POLL, 4296.8), (POLL, 4296.81), (POLL, 4296.82)], monkeypatch
+    )
+
+    assert processor.pop_corrected() == frozenset()
