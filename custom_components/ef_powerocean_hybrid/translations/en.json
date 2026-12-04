@@ -691,6 +691,7 @@
           "standby": "Standby",
           "self_consumption": "Self-consumption",
           "ai": "AI",
+          "battery_heating": "Battery heating",
           "unknown": "Unknown"
         }
       },
@@ -1146,6 +1147,9 @@
       },
       "intelligent_mode_ena": {
         "name": "Intelligent Mode"
+      },
+      "battery_heating": {
+        "name": "Battery Heating"
       },
       "system_fault": {
         "name": "System Fault"

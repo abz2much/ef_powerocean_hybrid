@@ -987,6 +987,10 @@ BINARY_SENSOR_MAP: list[BinarySensorDef] = [
     BinarySensorDef("self_use_mode_ena"),
     BinarySensorDef("intelligent_mode_ena"),
     BinarySensorDef(
+        "battery_heating",
+        device_class=BinarySensorDeviceClass.RUNNING,
+    ),
+    BinarySensorDef(
         "system_fault",
         device_class=BinarySensorDeviceClass.PROBLEM,
     ),
