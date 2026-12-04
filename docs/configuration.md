@@ -152,9 +152,9 @@ the battery charged, and the two discharge directions to what it discharged.
   changes.
 - A correction of a battery total, such as a changed offset or taking the
   inverter's value, is not energy and is not shared out.
-- While Modbus is away the totals keep their last value. The battery totals
-  keep counting in the inverter, and the rise seen when Modbus is back is
-  shared by the last known split.
+- The battery totals keep counting in the inverter while Modbus is away. The
+  rise seen when Modbus is back is shared by the flows seen before it, or by
+  the last known split if there were none.
 - They exist only on a system whose battery totals come from Modbus. A system
   set up through the cloud alone, or first set up through the cloud and given
   Modbus later, does not have them.

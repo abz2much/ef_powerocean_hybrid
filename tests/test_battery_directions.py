@@ -262,17 +262,3 @@ def test_a_broken_saved_state_starts_from_nothing(stored: object) -> None:
 
     assert _update(splitter, START) == dict.fromkeys(DIRECTION_KEYS, 0.0)
     assert splitter.mix == {}
-
-
-def test_a_jump_after_a_long_still_spell_is_unbelievable() -> None:
-    """Review finding: the time allowed for a rise runs from the last poll."""
-    splitter = DirectionSplitter()
-    flows = _flows(grid_to_battery=1000.0)
-    at = START
-    for _ in range(720):  # an hour of polls with the counter still
-        _update(splitter, at, charged=100.0, flows=flows)
-        at += POLL
-
-    totals = _update(splitter, at, charged=103.0, flows=flows)
-
-    assert totals[FROM_GRID] == totals[FROM_SOLAR] == 0.0

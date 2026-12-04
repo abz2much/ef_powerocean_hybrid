@@ -2428,3 +2428,48 @@ def test_an_offset_saved_by_a_failed_start_moves_no_direction(
     assert data["bat_charged_total"] == pytest.approx(102.0)
     assert data["bat_charged_from_grid_total"] == 0.0
     assert data["bat_charged_from_solar_total"] == 0.0
+
+
+def _charging_frame(charged: float | None) -> dict[str, float | None]:
+    """Charging 2 kW from the grid, with no sun."""
+    return {
+        **_battery_frame(0.0),
+        "grid_power": 2000.0,
+        "battery_power": 2000.0,
+        "bat_charged_total": charged,
+    }
+
+
+def test_a_rise_after_missing_reads_is_shared(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review finding: missing reads are filled, not counted; the catch-up is energy."""
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    at = start
+    for charged in (100.0, 100.0):
+        run_update(coordinator, _charging_frame(charged), at, monkeypatch)
+        at += timedelta(seconds=5)
+    for _ in range(60):  # five minutes without a battery total
+        run_update(coordinator, _charging_frame(None), at, monkeypatch)
+        at += timedelta(seconds=5)
+
+    data = run_update(coordinator, _charging_frame(100.17), at, monkeypatch)
+
+    assert data["bat_charged_total"] == pytest.approx(100.17)
+    assert data["bat_charged_from_grid_total"] == pytest.approx(0.17)
+
+
+def test_a_jump_after_a_long_still_spell_moves_no_direction(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The energy processor holds a jump no power could make since the last read."""
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    at = start
+    for _ in range(720):  # an hour of polls with the counter still
+        run_update(coordinator, _charging_frame(100.0), at, monkeypatch)
+        at += timedelta(seconds=5)
+
+    data = run_update(coordinator, _charging_frame(103.0), at, monkeypatch)
+
+    assert data["bat_charged_total"] == pytest.approx(100.0)
+    assert data["bat_charged_from_grid_total"] == 0.0

@@ -135,9 +135,9 @@ class DirectionSplitter:
             return
         rise = value - previous
         if rise == 0:
-            # As the energy processor does: a rise is judged by the time since
-            # the last read, not since the last rise.
-            self.counted_at[side.name] = now
+            # The time since the last rise, not the last read: a total held over
+            # missing or bad reads stays still, and its catch-up is energy. The
+            # energy processor already holds a jump no power could make.
             return
         hours = max((now - since).total_seconds(), 0) / 3600
         if rise > max_w * hours / 1000 + ENERGY_RESOLUTION_KWH:
