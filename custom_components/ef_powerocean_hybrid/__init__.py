@@ -252,7 +252,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EcoflowConfigEntry) -> b
 
     if cloud is not None:
         # Optional, as in powerocean_single_phase: a failed start does not stop
-        # the setup; MQTT then stays off until a reload.
+        # the setup; MQTT is then tried again every few minutes.
         if entry.options.get(CONF_MQTT, False):
             entry.async_on_unload(cloud.async_stop_mqtt)
 
@@ -298,8 +298,8 @@ def _async_start_mqtt_with_cloud(
 
     powerocean_single_phase retries its whole setup until the cloud answers
     (__init__.py:88) and starts MQTT then (:111). This entry loads without the
-    cloud, so its MQTT waits for that answer instead. As there, a start that then
-    fails is not retried: MQTT needs a reload.
+    cloud, so its MQTT waits for that answer instead. A start that then fails is
+    tried again every few minutes, as there.
     """
     unsubscribe: list[Callable[[], None]] = []
 

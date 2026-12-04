@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.2.1
+
+Fixes from the two integrations this one is built from:
+EF-PowerOcean-TcpModbus 2.10.1 to 2.12.0, and niltrip/powerocean 2026.11.22 and
+2026.12.3-beta.1.
+
+### Added
+
+- Battery Heating: a binary sensor, and a Battery heating state of Operating
+  Mode. A PowerOcean Three Phase reports it while it heats its batteries in the
+  cold.
+- Names for fault codes 80 (PV3 hardware overcurrent), 256 (Battery temperature
+  too low) and 583 (Energy storage module knob OFF).
+
+### Changed
+
+- The Modbus request timeout is now 10 seconds instead of 3, for inverters that
+  answer slowly. A poll may take up to 25 seconds.
+- If MQTT fails to start, for example because the EcoFlow cloud cannot be
+  reached right after a restart, it is now tried again every 5 minutes instead
+  of staying off until a reload. Only the first failure is logged as a warning.
+
+### Fixed
+
+- A Modbus request the connection loses, for example when the inverter closes an
+  idle connection just as a poll starts, is now sent once more on a new
+  connection instead of failing the poll. A refusal from the inverter is not
+  sent again.
+- A restart of more than a minute no longer counts as readings standing still.
+  This could set off the frozen, counter stalled or telemetry stalled reading
+  check right after Home Assistant was down.
+- MQTT energy stream reports without power values are now ignored. Before, they
+  showed 0 W everywhere until the next report.
+- An MQTT energy stream report with a power value too large for 32 bits is now
+  ignored, instead of logging an error.
+- The firmware version is now passed to the device as it is made. Home
+  Assistant 2027.12 stops accepting it set afterwards.
+
 ## 1.2.0
 
 ### Added

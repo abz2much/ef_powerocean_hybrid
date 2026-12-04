@@ -121,10 +121,11 @@ MAX_FAULT_EVENTS: Final = 20
 
 SLEEP_TIME_AFTER_RECONNECT_S: Final = 1
 
-# Short, so a silent inverter cannot hold the lock the heartbeat waits on.
-MODBUS_REQUEST_TIMEOUT_S: Final = 3
-# Well under the sum of all request timeouts, which could pass a minute.
-MODBUS_POLL_BUDGET_S: Final = 4 * MODBUS_REQUEST_TIMEOUT_S
+# Inverters on Wi-Fi can answer slowly.
+MODBUS_REQUEST_TIMEOUT_S: Final = 10
+# Room for a request that times out and its retry, and well under the sum of all
+# request timeouts, which could pass minutes.
+MODBUS_POLL_BUDGET_S: Final = 25
 
 # The inverter runs on its app settings and merely stores the commands it is sent,
 # until this register is written; each write buys it a minute of obeying them. Every
@@ -140,8 +141,9 @@ HEARTBEAT_JITTER_S: Final = 2
 # A write this recent still holds the deadline off, so a command rides on it rather
 # than sending one of its own.
 HEARTBEAT_REUSE_S: Final = 10
-# How long one write may spend being retried, all attempts together. Below
-# HEARTBEAT_INTERVAL_S, so the retries are over before the next write is due.
+# How long one write may spend waiting between its retries, all waits together.
+# Below HEARTBEAT_INTERVAL_S. The attempts themselves take longer: one request
+# may take a timeout, a reconnect and a resend.
 HEARTBEAT_RETRY_TOTAL_S: Final = 15
 # The shortest gap between two writes. Only reached after a failed one, where the
 # deadline has kept running and waiting a full interval would risk passing it.
@@ -986,6 +988,10 @@ TOTAL_ENERGY_SENSORS_DEVICE_RAW: list[SensorDef] = [
 BINARY_SENSOR_MAP: list[BinarySensorDef] = [
     BinarySensorDef("self_use_mode_ena"),
     BinarySensorDef("intelligent_mode_ena"),
+    BinarySensorDef(
+        "battery_heating",
+        device_class=BinarySensorDeviceClass.RUNNING,
+    ),
     BinarySensorDef(
         "system_fault",
         device_class=BinarySensorDeviceClass.PROBLEM,

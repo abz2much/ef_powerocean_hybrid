@@ -57,3 +57,16 @@ async def test_a_language_without_names_falls_back_to_english(
     names = await async_get_fault_names(hass)
 
     assert names[521] == "Energy storage communication error"
+
+
+@pytest.mark.parametrize(
+    ("code", "name"),
+    (
+        (80, "PV3 hardware overcurrent"),
+        (256, "Battery temperature too low"),
+        (583, "Energy storage module knob OFF"),
+    ),
+)
+def test_names_the_codes_the_tcpmodbus_integration_added(code: int, name: str) -> None:
+    """Named in EF-PowerOcean-TcpModbus 2.12.0."""
+    assert _fault_names(COMPONENT / "translations" / "en.json")[str(code)] == name

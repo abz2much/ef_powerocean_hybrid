@@ -38,16 +38,27 @@ class EcoFlowBaseEntity[DefinitionT: EntityDef](CoordinatorEntity[EcoflowCoordin
     def device_info(self) -> DeviceInfo:
         """Return Home Assistant device info."""
         identity = self.coordinator.identity
-        info = DeviceInfo(
-            identifiers={(DOMAIN, self._system_id)},
+        # Device infos are dataclasses from Home Assistant 2027.12 on, so the
+        # firmware is passed in rather than set as a key afterwards. Left out
+        # while unknown, so it does not clear a version the registry holds.
+        identifiers = {(DOMAIN, self._system_id)}
+        model = self.coordinator.inverter_model.traits.display_name
+        if identity.firmware_version:
+            return DeviceInfo(
+                identifiers=identifiers,
+                name="EcoFlow PowerOcean",
+                manufacturer="EcoFlow",
+                model=model,
+                serial_number=identity.serial_number,
+                sw_version=identity.firmware_version,
+            )
+        return DeviceInfo(
+            identifiers=identifiers,
             name="EcoFlow PowerOcean",
             manufacturer="EcoFlow",
-            model=self.coordinator.inverter_model.traits.display_name,
+            model=model,
             serial_number=identity.serial_number,
         )
-        if identity.firmware_version:
-            info["sw_version"] = identity.firmware_version
-        return info
 
     @callback
     def _async_write_if_changed(self, *shown: object) -> None:
