@@ -146,6 +146,9 @@ class EnergyProcessor:
         # Totals held on their latest read, with what the device reported. Not
         # saved: the next poll after a restart finds them again.
         self.held: dict[str, HeldTotal] = {}
+        # Totals moved without energy flowing since the last pop_corrected(): an
+        # offset change, a device value taken, a first read or held 0 given way.
+        self.corrected: set[str] = set()
 
     def dump_state(self) -> dict[str, Any]:
         """Return the processor state in a JSON-serializable form."""
@@ -214,6 +217,7 @@ class EnergyProcessor:
             self.held.pop(key, None)
             self.first_reads.pop(key, None)
             self.witness_runs.pop(key, None)
+            self.corrected.add(key)
             _LOGGER.info(
                 "Offset of %s changed from %s to %s kWh; it continues from %s kWh",
                 key,
@@ -223,6 +227,11 @@ class EnergyProcessor:
             )
         self.offsets = dict(offsets)
         return result
+
+    def pop_corrected(self) -> frozenset[str]:
+        """Return the totals corrected since the last call, and forget them."""
+        corrected, self.corrected = frozenset(self.corrected), set()
+        return corrected
 
     def unconfirmed(self, data: Mapping[str, Any]) -> frozenset[str]:
         """Return the lifetime totals in *data* that are a first 0 never confirmed.
@@ -306,6 +315,7 @@ class EnergyProcessor:
                 ):
                     self.accepted_at[key] = now
                     self._restart_daily_from_device(key)
+                    self.corrected.add(key)
                 else:
                     result[key] = baseline
                 self.held.pop(key, None)
@@ -340,6 +350,7 @@ class EnergyProcessor:
                     self.accepted_at[key] = now
                     self.held.pop(key, None)
                     self._restart_daily_from_device(key)
+                    self.corrected.add(key)
                     continue
                 result[key] = baseline
                 self.held[key] = HeldTotal(
@@ -419,6 +430,7 @@ class EnergyProcessor:
             self.accepted_at[key] = now
             self.witness_runs.pop(key, None)
             self._restart_daily_from_device(key)
+            self.corrected.add(key)
             taken[key] = held.device
         return taken
 
@@ -560,6 +572,7 @@ class EnergyProcessor:
             f"{energy_sensor.key}_raw": raw_data.get(energy_sensor.key)
             for energy_sensor in ENERGY_SENSOR_MAP
             if energy_sensor.total_source is not None
+            and not energy_sensor.is_calculated
         }
 
     def _should_roll_daily_snapshots(self) -> bool:

@@ -622,6 +622,30 @@
       "grid_export_total_raw": {
         "name": "Grid Export Total (Device)"
       },
+      "bat_charged_from_grid_total": {
+        "name": "Battery Charged From Grid Total"
+      },
+      "bat_charged_from_grid_today": {
+        "name": "Battery Charged From Grid Today"
+      },
+      "bat_charged_from_solar_total": {
+        "name": "Battery Charged From Solar Total"
+      },
+      "bat_charged_from_solar_today": {
+        "name": "Battery Charged From Solar Today"
+      },
+      "bat_discharged_to_house_total": {
+        "name": "Battery Discharged To House Total"
+      },
+      "bat_discharged_to_house_today": {
+        "name": "Battery Discharged To House Today"
+      },
+      "bat_discharged_to_grid_total": {
+        "name": "Battery Discharged To Grid Total"
+      },
+      "bat_discharged_to_grid_today": {
+        "name": "Battery Discharged To Grid Today"
+      },
       "bat_charged_total": {
         "name": "Battery Charged Total"
       },

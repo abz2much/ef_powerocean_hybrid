@@ -257,6 +257,15 @@ def _snake(name: str) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
 
 
+# The energy flows: calculated from Modbus power first, from the cloud's
+# heartbeat as backup. The energy stream updates the cloud's flows too, under the
+# heartbeat's keys (cloud/coordinator.py, _stream_datapoints).
+_JOINED_FLOWS: Final = tuple(
+    (_snake(flow), CloudSource(f"{MPPT}{flow}", HEARTBEAT, time_key=HEARTBEAT_TIME))
+    for flow in _FLOWS
+)
+
+
 _INVERTER_CLOUD: Final = (
     # The heartbeat's own grid and battery power: about once a minute, and not
     # proven to match Modbus, so they are diagnostics, not backups.
@@ -342,12 +351,6 @@ _INVERTER_CLOUD: Final = (
             UnitOfEnergy.WATT_HOUR,
             SensorDeviceClass.ENERGY_STORAGE,
         ),
-    ),
-    *(
-        _cloud(
-            _snake(flow), CloudSource(f"{MPPT}{flow}", HEARTBEAT), _power(_snake(flow))
-        )
-        for flow in _FLOWS
     ),
     _cloud(
         "insulation_resistance",
@@ -633,12 +636,16 @@ _PACK_CLOUD: Final = (
     ),
 )
 
-_SHARED_KEYS: Final = {key for key, _ in _JOINED} | {key for key, _ in _COUNTERS}
+_SHARED_KEYS: Final = (
+    {key for key, _ in _JOINED}
+    | {key for key, _ in _JOINED_FLOWS}
+    | {key for key, _ in _COUNTERS}
+)
 
 CATALOGUE_86: Final[tuple[CatalogueEntry, ...]] = (
     *(
         CatalogueEntry(key, "joined", _MODBUS_DEFS[key], modbus_key=key, cloud=source)
-        for key, source in _JOINED
+        for key, source in (*_JOINED, *_JOINED_FLOWS)
     ),
     *(
         CatalogueEntry(key, "counter", _MODBUS_DEFS[key], modbus_key=key, cloud=source)

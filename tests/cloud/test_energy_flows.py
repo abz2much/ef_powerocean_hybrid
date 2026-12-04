@@ -94,6 +94,43 @@ def test_battery_export_is_not_counted_as_house_supply() -> None:
     assert flows["gridToBattery"] == pytest.approx(0.0, abs=0.2)
 
 
+def test_single_phase_heartbeat_grid_power_counts_export_as_positive() -> None:
+    """
+    On the PowerOcean Single Phase, pcsMeterPower is negative while importing.
+
+    In this response the energy stream, 27 s newer than the heartbeat, shows
+    187 W drawn from the grid (sysGridPwr) while the heartbeat has
+    pcsMeterPower -204 W. The house draws from the grid and the battery; the
+    battery feeds nothing into the grid. niltrip/powerocean issue #82 reports
+    the same on another single-phase system.
+    """
+    response = json.loads(
+        (
+            Path(__file__).parent / "fixtures" / "response_model86_schedules.json"
+        ).read_text(encoding="utf-8")
+    )
+    flows = _flows_per_inverter(parse_values(response, "86"))[0]
+
+    assert flows["gridToHouse"] == pytest.approx(204.0, abs=0.2)
+    assert flows["batteryToGrid"] == pytest.approx(0.0, abs=0.2)
+    assert flows["batteryToHouse"] == pytest.approx(346.6, abs=0.2)
+    assert flows["housePower"] == pytest.approx(552.6, abs=0.2)
+
+
+@pytest.mark.parametrize("grid", (None, "n/a"))
+def test_single_phase_heartbeat_grid_power_that_is_no_number_counts_as_zero(
+    grid: str | None,
+) -> None:
+    """A missing or broken pcsMeterPower is no grid power, as on other models."""
+    response = _build_response(100.0, 0.0, -300.0)
+    response["data"]["quota"]["JTS1_EMS_HEARTBEAT"]["pcsMeterPower"] = grid
+    values = parse_values(response, "86")
+    flows = _flows_per_inverter(values)[0]
+
+    assert flows["gridToHouse"] == pytest.approx(0.0, abs=0.2)
+    assert flows["batteryToHouse"] == pytest.approx(300.0, abs=0.2)
+
+
 # Solar, grid (+ import / - export) and battery (+ charge / - discharge) in W
 SOLAR = (0.0, 100.0, 500.0, 1318.0, 1900.0, 3000.0)
 GRID = (-3000.0, -2787.0, -500.0, 0.0, 500.0, 2000.0)

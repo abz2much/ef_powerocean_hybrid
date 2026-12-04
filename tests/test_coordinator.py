@@ -25,6 +25,11 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.ef_powerocean_hybrid import const, models, outage
 from custom_components.ef_powerocean_hybrid import coordinator as coordinator_module
 from custom_components.ef_powerocean_hybrid.announcer import Announcer
+from custom_components.ef_powerocean_hybrid.battery_directions import (
+    DIRECTION_KEYS,
+    DirectionSplitter,
+)
+from custom_components.ef_powerocean_hybrid.battery_flows import FLOW_KEYS
 from custom_components.ef_powerocean_hybrid.control import ControlManager
 from custom_components.ef_powerocean_hybrid.coordinator import EcoflowConfigEntry
 from custom_components.ef_powerocean_hybrid.energy_processor import EnergyProcessor
@@ -76,6 +81,7 @@ def coordinator():
     instance._ena_calc_solar_power = False
     instance._ena_calc_grid_energy = False
     instance._grid_energy = GridEnergyIntegrator()
+    instance._directions = DirectionSplitter()
     instance.inverter_model = const.DEFAULT_INVERTER_MODEL
     instance._register_blocks = const.register_blocks_for(instance.inverter_model)
     instance._registers_by_key = {
@@ -2258,3 +2264,212 @@ def test_calculated_grid_energy_survives_a_restart(
         "grid_import_total": 0.0,
         "grid_export_total": 0.01,
     }
+
+
+def test_each_poll_publishes_the_flows(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2026, 12, 4, 6, 17, tzinfo=UTC)
+
+    data = run_update(
+        coordinator,
+        {"solar_power": 0.0, "grid_power": 1883.0, "battery_power": 1394.0},
+        now,
+        monkeypatch,
+    )
+
+    assert data["grid_to_battery"] == pytest.approx(1394.0)
+    assert data["grid_to_house"] == pytest.approx(489.0)
+    assert data["battery_to_grid"] == 0.0
+
+
+def test_a_distrusted_input_drops_every_flow(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stalled inverter can show a Grid Power frozen at some value (#227)."""
+    checks = coordinator.control.reading_checks
+    checks.distrusted = frozenset({"grid_power"})
+    monkeypatch.setattr(checks, "run", Mock())
+
+    data = run_update(
+        coordinator,
+        {"solar_power": 0.0, "grid_power": 1883.0, "battery_power": 1394.0},
+        datetime(2026, 12, 4, 6, 17, tzinfo=UTC),
+        monkeypatch,
+    )
+
+    assert all(data[key] is None for key in FLOW_KEYS)
+
+
+def test_flows_use_the_calculated_solar_power(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The solar register reads 0 W on some inverters; the flows use the derived one."""
+    coordinator._ena_calc_solar_power = True
+    monkeypatch.setattr(
+        coordinator_module,
+        "calculate_derived_values",
+        Mock(return_value={"solar_power": 1000.0}),
+    )
+
+    data = run_update(
+        coordinator,
+        {"solar_power": 0.0, "grid_power": 0.0, "battery_power": 1000.0},
+        datetime(2026, 12, 4, 12, tzinfo=UTC),
+        monkeypatch,
+    )
+
+    assert data["solar_to_battery"] == pytest.approx(1000.0)
+
+
+def _battery_frame(charged: float) -> dict[str, float]:
+    """Charging 1 kW from the grid, with no sun."""
+    return {
+        "solar_power": 0.0,
+        "grid_power": 1000.0,
+        "battery_power": 1000.0,
+        "bat_charged_total": charged,
+        "bat_discharged_total": 50.0,
+    }
+
+
+def test_each_poll_publishes_the_direction_totals(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    run_update(coordinator, _battery_frame(100.0), start, monkeypatch)
+    run_update(
+        coordinator, _battery_frame(100.0), start + timedelta(seconds=5), monkeypatch
+    )
+
+    data = run_update(
+        coordinator, _battery_frame(100.01), start + timedelta(seconds=10), monkeypatch
+    )
+
+    assert data["bat_charged_from_grid_total"] == pytest.approx(0.01)
+    assert data["bat_charged_from_solar_total"] == 0.0
+    assert set(DIRECTION_KEYS) <= set(data)
+
+
+def test_an_offset_change_moves_no_direction(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    run_update(coordinator, _battery_frame(100.0), start, monkeypatch)
+    run_update(
+        coordinator, _battery_frame(100.0), start + timedelta(seconds=5), monkeypatch
+    )
+    coordinator._last_checked_data = coordinator._energy_processor.change_offsets(
+        {"bat_charged_total": 500.0}, coordinator._last_checked_data
+    )
+
+    data = run_update(
+        coordinator, _battery_frame(100.01), start + timedelta(seconds=10), monkeypatch
+    )
+
+    assert data["bat_charged_total"] == pytest.approx(600.01)
+    assert data["bat_charged_from_grid_total"] == 0.0
+
+
+def test_the_direction_totals_survive_a_restart(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    run_update(coordinator, _battery_frame(100.0), start, monkeypatch)
+    run_update(
+        coordinator, _battery_frame(100.0), start + timedelta(seconds=5), monkeypatch
+    )
+    run_update(
+        coordinator, _battery_frame(100.01), start + timedelta(seconds=10), monkeypatch
+    )
+    saved = coordinator._persisted_state()
+
+    coordinator._directions = DirectionSplitter()
+    coordinator._load_stored_state(saved)
+
+    assert coordinator._directions.totals["bat_charged_from_grid_total"] == (
+        pytest.approx(0.01)
+    )
+
+
+def test_an_offset_saved_by_a_failed_start_moves_no_direction(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review finding: a start that fails to connect saves the moved total.
+
+    The offset change is not seen again at the next start, so the splitter must
+    take the loaded total as its starting point, not share the jump out.
+    """
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    run_update(coordinator, _battery_frame(100.0), start, monkeypatch)
+    run_update(
+        coordinator, _battery_frame(100.0), start + timedelta(seconds=5), monkeypatch
+    )
+    # A start with a new offset: loaded, offset applied, then the connect fails.
+    coordinator._energy_offsets = {"bat_charged_total": 2.0}
+    coordinator._store = SimpleNamespace(
+        async_load=AsyncMock(return_value=coordinator._persisted_state()),
+        async_delay_save=Mock(),
+    )
+    asyncio.run(coordinator.async_load_persisted_state())
+    saved = coordinator._persisted_state()
+
+    # The next start, an hour later, with the same offset.
+    coordinator._energy_processor = EnergyProcessor(coordinator.limits)
+    coordinator._directions = DirectionSplitter()
+    coordinator._store = SimpleNamespace(
+        async_load=AsyncMock(return_value=saved), async_delay_save=Mock()
+    )
+    asyncio.run(coordinator.async_load_persisted_state())
+    data = run_update(
+        coordinator, _battery_frame(100.0), start + timedelta(hours=1), monkeypatch
+    )
+
+    assert data["bat_charged_total"] == pytest.approx(102.0)
+    assert data["bat_charged_from_grid_total"] == 0.0
+    assert data["bat_charged_from_solar_total"] == 0.0
+
+
+def _charging_frame(charged: float | None) -> dict[str, float | None]:
+    """Charging 2 kW from the grid, with no sun."""
+    return {
+        **_battery_frame(0.0),
+        "grid_power": 2000.0,
+        "battery_power": 2000.0,
+        "bat_charged_total": charged,
+    }
+
+
+def test_a_rise_after_missing_reads_is_shared(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review finding: missing reads are filled, not counted; the catch-up is energy."""
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    at = start
+    for charged in (100.0, 100.0):
+        run_update(coordinator, _charging_frame(charged), at, monkeypatch)
+        at += timedelta(seconds=5)
+    for _ in range(60):  # five minutes without a battery total
+        run_update(coordinator, _charging_frame(None), at, monkeypatch)
+        at += timedelta(seconds=5)
+
+    data = run_update(coordinator, _charging_frame(100.17), at, monkeypatch)
+
+    assert data["bat_charged_total"] == pytest.approx(100.17)
+    assert data["bat_charged_from_grid_total"] == pytest.approx(0.17)
+
+
+def test_a_jump_after_a_long_still_spell_moves_no_direction(
+    coordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The energy processor holds a jump no power could make since the last read."""
+    start = datetime(2026, 12, 4, 6, tzinfo=UTC)
+    at = start
+    for _ in range(720):  # an hour of polls with the counter still
+        run_update(coordinator, _charging_frame(100.0), at, monkeypatch)
+        at += timedelta(seconds=5)
+
+    data = run_update(coordinator, _charging_frame(103.0), at, monkeypatch)
+
+    assert data["bat_charged_total"] == pytest.approx(100.0)
+    assert data["bat_charged_from_grid_total"] == 0.0

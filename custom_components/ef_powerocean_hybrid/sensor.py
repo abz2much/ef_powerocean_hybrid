@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
+from .battery_directions import DIRECTION_KEYS
 from .catalogue import CATALOGUE_86
 from .cloud.schedules import schedule_title
 from .cloud_schedules import active_schedule_sensor
@@ -33,6 +34,7 @@ from .const import (
     CONTROL_STATUS_SENSOR,
     CONTROL_TEST_SENSOR,
     DAILY_ENERGY_SENSORS_DEVICE_RAW,
+    DIRECTION_ENERGY_KEYS,
     DOMAIN,
     EFFECTIVE_RESERVE_SENSOR,
     ENERGY_SENSOR_MAP,
@@ -89,6 +91,11 @@ async def async_setup_entry(
             "sensor", DOMAIN, f"{system_id(entry)}_{BATTERY_RESERVE_REGISTER_KEY}"
         ):
             registry.async_remove(app_reserve)
+    # The direction energy adds up to the Modbus battery totals, so it is shown
+    # only where those are the totals the entry counts by.
+    counts_modbus = entry.data.get(CONF_COUNTER_SOURCE) == "modbus"
+    if not counts_modbus:
+        skip.update(DIRECTION_ENERGY_KEYS)
     if coordinator is not None:
         _add_modbus_sensors(coordinator, entry, async_add_entities, skip=skip)
     elif CONF_HOST in entry.data:
@@ -99,6 +106,8 @@ async def async_setup_entry(
             for definition in CATALOGUE_86
             if definition.kind == "counter"
         )
+        if counts_modbus:
+            async_add_entities(HeldCounter(entry, key) for key in DIRECTION_KEYS)
     async_add_entities(
         JoinedSensor(
             entry,
@@ -168,7 +177,9 @@ def _add_modbus_sensors(
         *TOTAL_ENERGY_SENSORS_DEVICE_RAW,
     ]
     entities.extend(
-        EcoflowSensor(coordinator, entry, sensor) for sensor in energy_sensors
+        EcoflowSensor(coordinator, entry, sensor)
+        for sensor in energy_sensors
+        if sensor.key not in skip
     )
 
     async_add_entities(

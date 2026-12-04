@@ -24,6 +24,8 @@ from pymodbus.exceptions import ModbusException
 
 from . import outage
 from .announcer import Announcer
+from .battery_directions import DirectionSplitter
+from .battery_flows import modbus_flows
 from .const import (
     ATTR_FROM,
     ATTR_MODE,
@@ -217,6 +219,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             CONF_CALC_GRID_ENERGY, False
         )
         self._grid_energy = GridEnergyIntegrator()
+        self._directions = DirectionSplitter()
         self.inverter_model = InverterModel(
             config_entry.options.get(CONF_INVERTER_MODEL, DEFAULT_INVERTER_MODEL)
         )
@@ -371,6 +374,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             **self.control.dump_state(),
             **self._energy_processor.dump_state(),
             "grid_energy": self._grid_energy.dump_state(),
+            "battery_directions": self._directions.dump_state(),
         }
 
     async def async_load_persisted_state(self) -> None:
@@ -382,6 +386,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_checked_data = self._energy_processor.change_offsets(
             self._energy_offsets, self._last_checked_data
         )
+        self._directions.align(self._last_checked_data)
         self._state_loaded = True
 
     def _load_stored_state(self, stored: dict[str, Any]) -> None:
@@ -406,6 +411,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_checked_time = parse_datetime(stored.get("last_checked_time"))
         self._energy_processor.load_state(stored)
         self._grid_energy.load_state(stored.get("grid_energy"))
+        self._directions.load_state(stored.get("battery_directions"))
 
     # ── Connection ────────────────────────────────────────────────────────────
 
@@ -1335,6 +1341,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._last_checked_data,
                 self._last_checked_time,
             )
+            result.update(self._direction_totals(result))
             result.update(self._energy_processor.raw_daily_values(raw_data))
             result.update(self._energy_processor.raw_total_values(raw_data))
             result.update(self._device_info_values())
@@ -1348,6 +1355,7 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 ),
             )
             result.update(calculated_results)
+            result = self._with_flows(result)
             result = self._energy_processor.clamp_calculated(
                 result, self._last_checked_data, is_daily_reset=is_daily_reset
             )
@@ -1416,6 +1424,46 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if integrator.active:
             result.update(integrator.totals())
         return result
+
+    def _direction_totals(self, result: Mapping[str, Any]) -> dict[str, float]:
+        """Share the battery totals' rises between the directions.
+
+        The flows are the last poll's: this poll's are worked out after the daily
+        counters, which need the direction totals first. A total corrected since
+        the last poll (an offset, a device value taken) is not shared.
+        """
+        return self._directions.update(
+            charged=result.get("bat_charged_total"),
+            discharged=result.get("bat_discharged_total"),
+            flows=self._last_checked_data,
+            now=dt.now(),
+            corrected=self._energy_processor.pop_corrected(),
+            max_charge_w=self.limits[CONF_MAX_BATTERY_CHARGED_POWER],
+            max_discharge_w=self.limits[CONF_MAX_BATTERY_DISCHARGED_POWER],
+        )
+
+    def _with_flows(self, result: dict[str, Any]) -> dict[str, Any]:
+        """Return *result* with the energy flows from Solar, Grid and Battery Power.
+
+        A reading the checks distrust, such as one frozen while the inverter
+        stalls, is taken as missing, so every flow is: the joined flows then show
+        the cloud's. The checks run later in the poll, so this is the last poll's
+        verdict, as for grid energy.
+        """
+        distrusted = self.control.reading_checks.distrusted
+
+        def reading(key: str) -> float | None:
+            value = result.get(key)
+            if key in distrusted or not isinstance(value, (int, float)):
+                return None
+            return float(value)
+
+        return {
+            **result,
+            **modbus_flows(
+                reading("solar_power"), reading("grid_power"), reading("battery_power")
+            ),
+        }
 
     def _hold_battery_capacity(self, capacity_wh: float | None) -> float | None:
         """Return a plausible capacity, else the last one read.

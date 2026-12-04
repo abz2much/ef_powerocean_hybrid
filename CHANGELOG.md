@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.2.0
+
+### Added
+
+- Battery energy by direction, for the Energy dashboard of Home Assistant
+  2026.12: Battery Charged From Grid, Battery Charged From Solar, Battery
+  Discharged To House and Battery Discharged To Grid, each as a lifetime total
+  and a daily sensor. They split the Modbus battery charged and discharged
+  totals by the energy flows, start at 0, and exist only on a system whose
+  battery totals come from Modbus. See
+  [Battery energy by direction](docs/configuration.md#battery-energy-by-direction).
+
+### Changed
+
+- The energy flows (Grid to battery, Solar to battery, Battery to house and the
+  others) now come from Modbus first, worked out from Solar, Grid and Battery
+  Power, with the cloud as backup, like house power. Their `source` attribute
+  says which is shown. Their entity IDs stay the same. A system with Modbus
+  alone now has them too.
+- On a system set up through the cloud alone, the energy flows are now shown
+  in whole watts. They are unavailable until the cloud has reported once since
+  start, and whenever its report is more than 120 seconds old.
+
+### Fixed
+
+- The energy flows (Grid to house, Battery to grid and the others) split power
+  the wrong way whenever they came from the cloud heartbeat rather than the
+  MQTT energy stream: in short gaps of the stream, or all the time with live
+  power off. On the PowerOcean Single Phase the heartbeat's grid power is
+  negative while importing, so imported power was shown as battery export. The
+  Grid power (heartbeat) sensor itself keeps the cloud's sign.
+
 ## 1.1.0
 
 ### Added

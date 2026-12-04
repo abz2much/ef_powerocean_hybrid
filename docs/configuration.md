@@ -116,10 +116,53 @@ as Grid Power is, so import minus export is always what Grid Power shows. They
 take Grid Power's value from the same source, and are unavailable whenever it
 is.
 
+The energy flows (Grid to battery, Solar to battery, Battery to house, Battery
+to grid, Grid to house, Solar to grid and Solar to house) are single entities
+too. The Modbus side works them out each poll from Solar, Grid and Battery
+Power; while one of those is not trusted, the flows show the cloud's. The cloud
+side counts as current for 120 seconds. They are never negative. A system with
+Modbus alone has them as plain Modbus sensors.
+
 The battery charged and discharged totals keep one source. It is Modbus for a
 system set up with Modbus, and the cloud for a system set up through the cloud
 alone, where their names end in "(cloud)". They never switch source, never go
 down, and keep their last value while their source is away.
+
+## Battery energy by direction
+
+Home Assistant 2026.12 can take the battery's energy per direction in the
+Energy dashboard: from the grid, from solar, to the home and to the grid. Four
+lifetime totals give it that, each with a daily sensor beside it:
+
+| Sensor                            | Energy dashboard direction |
+| --------------------------------- | -------------------------- |
+| Battery Charged From Grid Total   | From grid                  |
+| Battery Charged From Solar Total  | From solar                 |
+| Battery Discharged To House Total | To home                    |
+| Battery Discharged To Grid Total  | To grid                    |
+
+They split the Modbus Battery Charged Total and Battery Discharged Total. Each
+rise of those totals is shared between its two directions by the energy the
+flows (Grid to battery and Solar to battery, or Battery to house and Battery to
+grid) carried since the last rise. So the two charge directions add up to what
+the battery charged, and the two discharge directions to what it discharged.
+
+- They start at 0 when the integration is updated, and count from then on. The
+  split of earlier energy is not known, and the Energy dashboard counts only
+  changes.
+- A correction of a battery total, such as a changed offset or taking the
+  inverter's value, is not energy and is not shared out.
+- The battery totals keep counting in the inverter while Modbus is away. The
+  rise seen when Modbus is back is shared by the flows seen before it, or by
+  the last known split if there were none.
+- They exist only on a system whose battery totals come from Modbus. A system
+  set up through the cloud alone, or first set up through the cloud and given
+  Modbus later, does not have them.
+
+To use them, open **Settings > Dashboards > Energy**, edit the battery, and
+choose a direction's energy sensor for each of the four directions. For the
+power of each direction, choose the matching flow: Grid to battery, Solar to
+battery, Battery to house and Battery to grid.
 
 The inverter's firmware version comes from Modbus, so a system set up through
 the cloud alone shows none on the inverter's device. The firmware of the EMS and

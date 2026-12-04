@@ -104,6 +104,9 @@ class TelemetryData:
     grid_import_total: float | None = None
     grid_export_total: float | None = None
     grid_power: float | None = None
+    # Read every poll for the energy flows (coordinator._with_flows).
+    solar_power: float | None = None
+    battery_power: float | None = None
     pv1_current: float | None = None
     pv1_voltage: float | None = None
     pv2_current: float | None = None
