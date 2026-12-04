@@ -160,3 +160,43 @@ async def test_modbus_counters_are_held_on_an_entry_counting_from_the_cloud(
 
     assert float(state.state) == 3268.69
     assert state.attributes["source"] == "modbus (held)"
+
+
+@pytest.mark.parametrize(
+    "key",
+    (
+        "bat_charged_from_grid_total",
+        "bat_charged_from_solar_total",
+        "bat_discharged_to_house_total",
+        "bat_discharged_to_grid_total",
+    ),
+)
+async def test_the_direction_totals_are_held_while_modbus_is_away(
+    hass: HomeAssistant, set_up_hybrid: SetUp, key: str
+) -> None:
+    entry = _entry(hass, _closed_port())
+    unique_id = f"{SERIAL}_{key}"
+    entity = er.async_get(hass).async_get_or_create(
+        "sensor",
+        const.DOMAIN,
+        unique_id,
+        config_entry=entry,
+        suggested_object_id=f"ecoflow_powerocean_{key}",
+    )
+    mock_restore_cache_with_extra_data(
+        hass,
+        (
+            (
+                State(entity.entity_id, "12.34"),
+                {"native_value": 12.34, "native_unit_of_measurement": "kWh"},
+            ),
+        ),
+    )
+
+    await set_up_hybrid(entry, FakeApi(fetch=[model86_response()]))
+    state = _state(hass, unique_id)
+
+    assert entry.runtime_data.modbus is None
+    assert float(state.state) == 12.34
+    assert state.attributes["source"] == "modbus (held)"
+    assert state.attributes["state_class"] == "total_increasing"

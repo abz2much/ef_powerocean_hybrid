@@ -572,6 +572,7 @@ class EnergyProcessor:
             f"{energy_sensor.key}_raw": raw_data.get(energy_sensor.key)
             for energy_sensor in ENERGY_SENSOR_MAP
             if energy_sensor.total_source is not None
+            and not energy_sensor.is_calculated
         }
 
     def _should_roll_daily_snapshots(self) -> bool:

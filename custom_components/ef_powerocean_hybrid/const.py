@@ -897,7 +897,48 @@ ENERGY_SENSOR_MAP: list[EnergySensorDef] = [
         is_calculated=True,
         max_power=CONF_MAX_GRID_POWER,
     ),
+    # The battery totals split by direction (battery_directions.py). Shown only
+    # when the entry counts from Modbus (sensor.py).
+    *(
+        definition
+        for base, max_power in (
+            (
+                "bat_charged_from_grid",
+                CONF_MAX_BATTERY_CHARGED_POWER,
+            ),
+            (
+                "bat_charged_from_solar",
+                CONF_MAX_BATTERY_CHARGED_POWER,
+            ),
+            (
+                "bat_discharged_to_house",
+                CONF_MAX_BATTERY_DISCHARGED_POWER,
+            ),
+            (
+                "bat_discharged_to_grid",
+                CONF_MAX_BATTERY_DISCHARGED_POWER,
+            ),
+        )
+        for definition in (
+            EnergySensorDef(f"{base}_total", is_calculated=True, max_power=max_power),
+            EnergySensorDef(
+                f"{base}_today",
+                is_calculated=True,
+                resets_daily=True,
+                total_source=f"{base}_total",
+                max_power=max_power,
+            ),
+        )
+    ),
 ]
+
+# The direction energy sensors, made only for an entry counting from Modbus.
+DIRECTION_ENERGY_KEYS: Final = frozenset(
+    key
+    for energy_sensor in ENERGY_SENSOR_MAP
+    for key in (energy_sensor.key, energy_sensor.total_source)
+    if key is not None and key.startswith(("bat_charged_from_", "bat_discharged_to_"))
+)
 
 # The counters the device reports, as opposed to the calculated ones. They arrive in
 # kWh, or in Wh on a model whose traits say energy_in_watt_hours.
@@ -921,7 +962,7 @@ DAILY_ENERGY_SENSORS_DEVICE_RAW: list[SensorDef] = [
         entity_category=EntityCategory.DIAGNOSTIC,
     )
     for energy_sensor in ENERGY_SENSOR_MAP
-    if energy_sensor.total_source is not None
+    if energy_sensor.total_source is not None and not energy_sensor.is_calculated
 ]
 
 
