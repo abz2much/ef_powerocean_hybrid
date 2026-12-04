@@ -254,6 +254,32 @@ def test_energy_stream_up_to_one_megawatt_is_kept() -> None:
     assert values["sysLoadPwr"] == 1_000_000.0
 
 
+def test_energy_stream_with_a_varint_power_is_ignored(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # niltrip/powerocean issue 199: field 1 as varint (-1 as 64-bit), no
+    # 32-bit float
+    content = bytes.fromhex("08ffffffffffffffffff01") + STREAM_NOON[5:]
+
+    with caplog.at_level("DEBUG", logger="custom_components.ef_powerocean_hybrid"):
+        assert energy_stream(Part(96, 33, content, None)) == {}
+
+    assert content.hex() in caplog.text
+
+
+def test_energy_stream_without_power_values_is_ignored(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # niltrip/powerocean issue 199: only the battery level (field 5), no power
+    # field at all. Not 0 W everywhere: the house always uses some power
+    content = bytes.fromhex("2805")
+
+    with caplog.at_level("DEBUG", logger="custom_components.ef_powerocean_hybrid"):
+        assert energy_stream(Part(96, 33, content, None)) == {}
+
+    assert "without power values" in caplog.text
+
+
 def _message(*fields: tuple[int, int | bytes]) -> bytes:
     header = b"".join(
         _field_bytes(number, value)
