@@ -12,6 +12,8 @@ Tests and CI only; nothing changes for users.
   package, through a shim in `tests/conftest.py`.
 - Two tests now create the area and label they assign: Home Assistant 2026.12
   refuses ones that do not exist.
+- A failing test is now reported instead of hanging the run: the fake
+  inverter drops connections still open when it shuts down.
 
 ## 1.2.1
 

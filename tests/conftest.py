@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator, Iterator
 
 import pytest
 
-from tests.fake_inverter import HOST, FakeInverter
+from tests.fake_inverter import FakeInverter, serve
 
 
 @pytest.fixture(autouse=True)
@@ -50,9 +50,5 @@ async def inverter(
     socket_enabled: None,  # noqa: ARG001 - lets the fake inverter listen
 ) -> AsyncIterator[FakeInverter]:
     """Serve a fake inverter on localhost."""
-    fake = FakeInverter()
-    server = await asyncio.start_server(fake.serve, HOST, 0)
-    fake.port = server.sockets[0].getsockname()[1]
-    yield fake
-    server.close()
-    await server.wait_closed()
+    async with serve(FakeInverter()) as fake:
+        yield fake

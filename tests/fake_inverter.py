@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import struct
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from typing import Any
 
 HOST = "127.0.0.1"
@@ -85,3 +86,20 @@ class FakeInverter:
             pass
         finally:
             writer.close()
+
+
+@asynccontextmanager
+async def serve(fake: FakeInverter) -> AsyncIterator[FakeInverter]:
+    """Serve *fake* on localhost until the block ends."""
+    server = await asyncio.start_server(fake.serve, HOST, 0)
+    fake.port = server.sockets[0].getsockname()[1]
+    try:
+        yield fake
+    finally:
+        server.close()
+        # Drop connections still open, as an inverter going away does. A test
+        # that fails leaves the integration's connection open, and Home
+        # Assistant closes it only at its own teardown, after this one, so
+        # wait_closed() alone would wait for ever.
+        server.close_clients()
+        await server.wait_closed()
