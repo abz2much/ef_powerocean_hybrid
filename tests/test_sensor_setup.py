@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ef_powerocean_hybrid import const, sensor
 from custom_components.ef_powerocean_hybrid.battery_directions import DIRECTION_KEYS

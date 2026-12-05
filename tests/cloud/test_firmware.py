@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ef_powerocean_hybrid import const
 from custom_components.ef_powerocean_hybrid.cloud_sensor import pack_serials

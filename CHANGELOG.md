@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Tests and CI only; nothing changes for users.
+
+- The tests run on Home Assistant's own pytest-homeassistant 2026.12.0. The
+  retired pytest-homeassistant-custom-component stopped at Home Assistant
+  2026.10.4, so neither 2026.11 nor 2026.12 had been tested. The latest and beta
+  CI jobs now really run the newest Home Assistant.
+- The job for the oldest supported release, 2026.9.0, keeps the retired
+  package, through a shim in `tests/conftest.py`.
+- Two tests now create the area and label they assign: Home Assistant 2026.12
+  refuses ones that do not exist.
+
 ## 1.2.1
 
 Fixes from the two integrations this one is built from:

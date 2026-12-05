@@ -1,6 +1,19 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
+import sys
+
+# pytest-homeassistant only exists from Home Assistant 2026.11. The job for the
+# oldest release hacs.json allows installs the retired PHACC instead, so the
+# tests' imports of pytest_homeassistant resolve to it there.
+try:
+    import pytest_homeassistant  # noqa: F401
+except ImportError:  # pragma: no cover - only in the oldest-release job
+    for _name in ("", ".common", ".typing", ".test_util", ".test_util.aiohttp"):
+        sys.modules[f"pytest_homeassistant{_name}"] = importlib.import_module(
+            f"pytest_homeassistant_custom_component{_name}"
+        )
 from collections.abc import AsyncIterator, Iterator
 
 import pytest

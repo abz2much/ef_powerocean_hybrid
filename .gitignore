@@ -5,3 +5,6 @@ coverage.json
 .ruff_cache/
 .pytest_cache/
 .venv/
+
+# Default config folder of pytest-homeassistant's hass fixture
+tests/testing_config/
