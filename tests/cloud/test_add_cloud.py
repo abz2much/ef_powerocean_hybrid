@@ -6,9 +6,11 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.helpers import label_registry as lr
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ef_powerocean_hybrid import config_flow, const
 from custom_components.ef_powerocean_hybrid.cloud import coordinator as cloud_module
@@ -36,6 +38,9 @@ async def test_adding_the_cloud_keeps_every_entity_id_label_and_area(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
+    # Home Assistant 2026.12 refuses an area or label that does not exist.
+    ar.async_get(hass).async_create("Network room")
+    lr.async_get(hass).async_create("Energy")
     # The owner's cut-over: renamed entity IDs, labels and the device's area.
     entities, devices = er.async_get(hass), dr.async_get(hass)
     house = entities.async_get_entity_id(

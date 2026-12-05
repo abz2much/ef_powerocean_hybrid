@@ -62,7 +62,8 @@ module = ["voluptuous", "voluptuous.*"]
 follow_imports = "skip"
 
 [[tool.mypy.overrides]]
-module = ["pytest_homeassistant_custom_component.*"]
+# pytest-homeassistant ships no type information; PHACC is the shim's fallback.
+module = ["pytest_homeassistant.*", "pytest_homeassistant_custom_component.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -84,3 +85,12 @@ pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# Home Assistant installs its httpx alias before respx is imported
+# (pytest-homeassistant README).
+addopts = "-p no:respx"
+filterwarnings = [
+  # backoff 2.2.1 is archived; Home Assistant imports it through aiogithubapi.
+  # The same filters as Home Assistant 2026.12.0's own pyproject.toml.
+  "ignore:'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16:DeprecationWarning:(backoff._decorator|backoff._async)",
+  "ignore:Inheritance class HomeAssistantApplication from web.Application is discouraged:DeprecationWarning",
+]

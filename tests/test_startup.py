@@ -26,13 +26,15 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import label_registry as lr
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     async_capture_events,
 )
@@ -130,6 +132,9 @@ async def test_taking_the_serial_number_keeps_the_entities_and_the_device(
     device = devices.async_get_or_create(
         config_entry_id=entry.entry_id, identifiers={(const.DOMAIN, entry.entry_id)}
     )
+    # Home Assistant 2026.12 refuses an area or label that does not exist.
+    ar.async_get(hass).async_create("Network room")
+    lr.async_get(hass).async_create("Energy")
     devices.async_update_device(device.id, area_id="network_room")
     old = entities.async_get_or_create(
         "sensor",
