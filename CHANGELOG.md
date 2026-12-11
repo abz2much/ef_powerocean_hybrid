@@ -1,8 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.2.2
 
-Tests and CI only; nothing changes for users.
+Nothing changes for users.
+
+### Changed
+
+- Battery data from the EcoFlow cloud is now read with Home Assistant's own
+  JSON helpers instead of importing orjson directly. Home Assistant 2026.12.2
+  replaced orjson with meteorjson, and the integration now follows whichever
+  JSON library Home Assistant uses.
+
+### Tests and CI
 
 - The tests run on Home Assistant's own pytest-homeassistant 2026.12.0. The
   retired pytest-homeassistant-custom-component stopped at Home Assistant
@@ -14,6 +23,9 @@ Tests and CI only; nothing changes for users.
   refuses ones that do not exist.
 - A failing test is now reported instead of hanging the run: the fake
   inverter drops connections still open when it shuts down.
+- New tests: no module imports orjson, and a broken battery payload logs one
+  warning while a payload that is not an object is skipped quietly.
+- The hassfest action is updated to its latest version.
 
 ## 1.2.1
 

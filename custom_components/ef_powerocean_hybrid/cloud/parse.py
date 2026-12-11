@@ -9,7 +9,8 @@ The unique_id of a datapoint is `{device_sn}_{report}_{key}`, with the full
 report name as it appears in the response (e.g. `JTS1_EMS_HEARTBEAT`).
 Entities, history and automations depend on it, so it must never change.
 
-This module does not depend on Home Assistant.
+JSON is parsed with Home Assistant's helpers, so it follows the JSON library
+Home Assistant uses. Nothing else here depends on Home Assistant.
 """
 
 import re
@@ -18,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-import orjson
+from homeassistant.util.json import JSON_DECODE_EXCEPTIONS, json_loads
 
 from .datapoints import (
     BOX_SCHEMAS,
@@ -365,8 +366,8 @@ def _load_box(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw, str):
         return None
     try:
-        box = orjson.loads(raw)
-    except orjson.JSONDecodeError as err:
+        box = json_loads(raw)
+    except JSON_DECODE_EXCEPTIONS as err:
         LOGGER.warning("Failed to decode battery JSON: %s", err)
         return None
     return box if isinstance(box, dict) else None
