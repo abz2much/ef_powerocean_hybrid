@@ -115,6 +115,31 @@ def test_battery_box_invalid_json_or_without_serial_number() -> None:
     assert values == {"SN_BP03_JTS1_BP_STA_REPORT_bpSoc": 70}
 
 
+def test_battery_box_invalid_json_logs_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _parse({"JTS1_BP_STA_REPORT": {"SN_BP01": "{broken"}})
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    assert warnings[0].getMessage().startswith("Failed to decode battery JSON: ")
+
+
+def test_battery_box_json_not_an_object_is_skipped_quietly(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    values = _parse(
+        {
+            "JTS1_BP_STA_REPORT": {
+                "SN_BP01": "[1, 2]",
+                "SN_BP02": '"text"',
+                "SN_BP03": '{"bpSn": "SN_BP03", "bpSoc": 70}',
+            }
+        }
+    )
+    assert values == {"SN_BP03_JTS1_BP_STA_REPORT_bpSoc": 70}
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
 def test_parallel_energy_stream_not_a_list() -> None:
     response: dict[str, Any] = {
         "data": {
