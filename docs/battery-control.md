@@ -230,8 +230,9 @@ This integration adds these safeguards to the control code it is based on:
   Assistant first releases the command, with the default method and a setpoint
   of 0. The inverter then does not carry on with the last command for up to 60
   seconds.
-- Every control word is checked before it is written, and one that would switch
-  the system off-grid or shut it down is refused.
+- Every control word is checked before it is written. One that would switch the
+  system off-grid or shut it down is refused, and so is one that sets a bit
+  EcoFlow has not published a meaning for.
 - The power setpoint is read back on every poll. If the inverter holds a
   different value on two polls in a row, Modbus Control is switched off and the
   log says what the inverter held.

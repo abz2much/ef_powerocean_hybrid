@@ -69,6 +69,7 @@ from .const import (
     MODBUS_POLL_BUDGET_S,
     OPTIONAL_STALLS_TO_DROP,
     OTHER_MODBUS_DOMAIN,
+    POWER_SETPOINT_KEYS,
     PRODUCT_CATEGORY,
     PRODUCT_NUMBER,
     READING_CHECK_SNAPSHOTS,
@@ -107,6 +108,7 @@ from .telemetry import (
     TelemetryData,
     calculate_derived_values,
     decode_firmware_version,
+    decode_power_setpoint,
     decode_register,
     decode_serial_number,
     is_modbus_disabled,
@@ -1287,6 +1289,8 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _decode(self, words: list[int], register: RegisterDef) -> float | None:
         traits = self.inverter_model.traits
+        if register.key in POWER_SETPOINT_KEYS:
+            return decode_power_setpoint(words, traits.high_word_first)
         value = decode_register(words, register.data_type, traits.high_word_first)
         if (
             value is not None

@@ -527,6 +527,14 @@ def test_control_sees_the_derived_solar_power_not_the_raw_register(
     assert coordinator.control.async_poll.await_args.args[0]["solar_power"] == 4200.0
 
 
+@pytest.mark.parametrize("key", const.POWER_SETPOINT_KEYS)
+def test_a_setpoint_read_as_written_is_not_65536_times_too_big(
+    coordinator, key: str
+) -> None:
+    """A poll just after a write sees 10000 W high word first, as it was written."""
+    assert coordinator._decode([0x0000, 0x2710], const.REGISTERS_BY_KEY[key]) == 10000.0
+
+
 def test_read_failure_raises_to_show_gap(coordinator) -> None:
     coordinator._last_checked_data = {"grid_import_total": 10.0}
     coordinator.async_get_raw_data = AsyncMock(return_value=None)

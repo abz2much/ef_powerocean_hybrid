@@ -153,14 +153,23 @@ HEARTBEAT_MIN_GAP_S: Final = 5
 HEARTBEAT_UNSUPPORTED_RETRY_S: Final = 900
 
 # 40534, write-only. Bit 0 forces the system off-grid and bit 1 shuts it down, so a
-# command touching either is refused before it reaches the wire. Bit 3 is the
-# battery saver switch and bits 4-7 select the control method; the setpoint registers
-# only take effect while their control method is selected here.
+# command touching either is refused before it reaches the wire, as is one touching
+# bit 2 or bits 10-31, whose meanings EcoFlow has not published. Bit 3 is the
+# battery saver switch, bits 4-7 select the control method and bits 8-9 are the
+# battery power switch; the setpoint registers only take effect while their control
+# method is selected here.
 CONTROL_COMMAND_REGISTER: Final = 40534
-CONTROL_COMMAND_UNSAFE_BITS: Final = 0b11
+CONTROL_COMMAND_UNSAFE_BITS: Final = 0xFFFF_FC07
 CONTROL_COMMAND_BATTERY_SAVER_BIT: Final = 3
 CONTROL_COMMAND_METHOD_SHIFT: Final = 4
 CONTROL_COMMAND_METHOD_MASK: Final = 0xF
+
+# The power setpoints, which are read back to show what was commanded.
+POWER_SETPOINT_KEYS: Final = (
+    "system_power_setpoint",
+    "inverter_power_setpoint",
+    "battery_power_setpoint",
+)
 
 # The export cap as configured (40538) and as in force (40609). feed_in_power_max
 # is the one the export ceiling follows: the effective cap where the model reports
@@ -793,11 +802,7 @@ SENSOR_MAP: list[SensorDef] = [
             state_class=SensorStateClass.MEASUREMENT,
             entity_category=EntityCategory.DIAGNOSTIC,
         )
-        for key in (
-            "system_power_setpoint",
-            "inverter_power_setpoint",
-            "battery_power_setpoint",
-        )
+        for key in POWER_SETPOINT_KEYS
     ],
     SensorDef(
         key="fault_count",
