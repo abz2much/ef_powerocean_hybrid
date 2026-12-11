@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.2.3
+
+Ported from EF-PowerOcean-TcpModbus. These only matter with Modbus Control on.
+
+### Fixed
+
+- A power setpoint sensor could show 65,536 times the real value, such as
+  655,360,000 W for 10,000 W, when a poll fell just after a setpoint write. The
+  inverter repeats a new setpoint in the order it was written for a few
+  seconds. A setpoint beyond 30,000 W is now decoded the other way round, and
+  dropped if it is still too big. Only the sensors were affected: the setpoint
+  check already waited for the inverter to settle.
+
+### Changed
+
+- Leaving a power mode for automatic now writes the default method before it
+  clears the old setpoint. A setpoint of 0 means "no limit" to the battery
+  limits method, so the old order could leave the battery unlimited for a
+  moment. Handing back to the EcoFlow app already used this order.
+- A control word that sets bit 2 or any of bits 10-31, which EcoFlow has not
+  published a meaning for, is now refused like the off-grid and shutdown bits.
+  The integration never builds such a word; this is a further safeguard.
+
 ## 1.2.2
 
 Nothing changes for users.

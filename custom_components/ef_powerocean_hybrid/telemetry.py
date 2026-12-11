@@ -7,6 +7,7 @@ import struct
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
 
+from .const import DEFAULT_MAX_POWER
 from .display import split_grid_power
 from .models import (
     REGISTER_SIZES,
@@ -214,6 +215,26 @@ def decode_register(
     if not math.isfinite(value) or abs(value) > 1e9:
         return None
     return round(value, 2)
+
+
+def decode_power_setpoint(
+    registers: list[int], high_word_first: bool = False
+) -> float | None:
+    """Decode an INT32 power setpoint, also when it is caught mid-write.
+
+    A setpoint is written high word first and echoed as written until the inverter
+    swaps it into read order a few seconds later. A poll in between reads 10000 W
+    as 10000 << 16. Every setpoint up to DEFAULT_MAX_POWER either way lands far
+    beyond it swapped, apart from 0 and -1, which read the same in both orders. So a
+    value past it is decoded the other way round, and dropped if that is no better.
+    """
+    value = decode_register(registers, RegisterType.INT32, high_word_first)
+    if value is None or abs(value) <= DEFAULT_MAX_POWER:
+        return value
+    swapped = decode_register(registers, RegisterType.INT32, not high_word_first)
+    if swapped is not None and abs(swapped) <= DEFAULT_MAX_POWER:
+        return swapped
+    return None
 
 
 def _calculate_pv_power(

@@ -2111,14 +2111,19 @@ class ControlManager:
         # Before the setpoint, so a word that would be refused sends nothing.
         self._require_safe(self._compose_control_command(feature))
 
-        if CONTROL_FEATURES[feature].commands_power:
+        # A setpoint goes out before its method, so the method never acts on a stale
+        # one, and is released only once its method no longer acts on it: zero means
+        # no limit to the battery limits method.
+        commands_power = CONTROL_FEATURES[feature].commands_power
+        if commands_power:
             await self._async_require_control_authority()
             await self._async_write_setpoint(feature, power)
-        else:
-            await self._async_clear_setpoint(self._commanded_feature)
 
         if CONTROL_FEATURES[feature].method is not self.method or self._control_stale:
             await self._async_write_control_word(self._compose_control_command(feature))
+
+        if not commands_power:
+            await self._async_clear_setpoint(self._commanded_feature)
         self._note_control_written()
 
     async def _async_apply_control_command(self) -> None:
@@ -2192,7 +2197,7 @@ class ControlManager:
 
     @staticmethod
     def _require_safe(value: int) -> None:
-        """Refuse a control word with the off-grid or shutdown bit set."""
+        """Refuse a control word with an off-grid, shutdown or unpublished bit set."""
         if value & CONTROL_COMMAND_UNSAFE_BITS:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,

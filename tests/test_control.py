@@ -377,8 +377,8 @@ def test_a_full_battery_is_held_against_the_house_but_not_against_the_sun(
     assert control.power == 0.0
     assert control.status is Status.HOLD_NOT_NEEDED
     assert commands(write) == [
-        (setpoint, [0x0000, 0x0000]),
         (const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0000]),
+        (setpoint, [0x0000, 0x0000]),
     ]
 
     # Anything short of a clear surplus counts as a draw, so the hold is back before
@@ -434,7 +434,11 @@ def test_a_mode_cannot_be_selected_without_modbus_control(
 def test_selecting_automatic_returns_control_to_the_device(
     control, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The default method alone leaves the device holding the setpoint we wrote."""
+    """The default method alone leaves the device holding the setpoint we wrote.
+
+    The method goes first: zero means no limit to the battery limits method, so
+    clearing the setpoint under it would leave the battery unlimited for a moment.
+    """
     write = allow_writes(control, monkeypatch)
     control._inputs = control_module.ControlInputs.from_mapping({"battery_soc": 50.0})
     asyncio.run(control.async_select_feature(Feature.CHARGE_BATTERY))
@@ -443,8 +447,8 @@ def test_selecting_automatic_returns_control_to_the_device(
 
     assert control.status is Status.AUTOMATIC
     assert commands(write)[-2:] == [
-        (const.REGISTERS_BY_KEY["battery_power_setpoint"].address, [0x0000, 0x0000]),
         (const.CONTROL_COMMAND_REGISTER, [0x0000, 0x0000]),
+        (const.REGISTERS_BY_KEY["battery_power_setpoint"].address, [0x0000, 0x0000]),
     ]
 
 
@@ -610,6 +614,20 @@ def test_the_control_word_refuses_off_grid_and_shutdown_bits(
     # Nothing composable through the public API sets them, so bend the bit to reach
     # the guard: battery saver now lands on BIT0, which takes the system off-grid.
     monkeypatch.setattr(control_module, "CONTROL_COMMAND_BATTERY_SAVER_BIT", 0)
+
+    with pytest.raises(HomeAssistantError):
+        asyncio.run(control.async_set_battery_saver(True))
+
+    write.assert_not_awaited()
+
+
+@pytest.mark.parametrize("bit", (2, 10, 31))
+def test_the_control_word_refuses_bits_with_no_published_meaning(
+    control, monkeypatch: pytest.MonkeyPatch, bit: int
+) -> None:
+    """Bit 2 and bits 10-31 are refused like the off-grid and shutdown bits."""
+    write = allow_writes(control, monkeypatch)
+    monkeypatch.setattr(control_module, "CONTROL_COMMAND_BATTERY_SAVER_BIT", bit)
 
     with pytest.raises(HomeAssistantError):
         asyncio.run(control.async_set_battery_saver(True))
