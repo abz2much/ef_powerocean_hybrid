@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A control word that sets the battery power switch (bits 8-9) is now refused.
+  The switch can stop the battery charging or discharging, and the inverter
+  keeps it after Home Assistant lets go, even under the EcoFlow app. The
+  integration never sets it, so nothing changes in use; this stops a future
+  bug from leaving the battery stuck.
+
 ## 1.2.3
 
 Ported from EF-PowerOcean-TcpModbus. These only matter with Modbus Control on.
