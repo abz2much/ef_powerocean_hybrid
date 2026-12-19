@@ -1401,7 +1401,7 @@
       "message": "Several inverters are set up. Name the one to use, by its device or one of its entities."
     },
     "no_inverter": {
-      "message": "No inverter is set up in this integration."
+      "message": "No inverter with a Modbus connection is set up."
     },
     "control_test_not_confirmed": {
       "message": "Turn on Confirm to run the control test. Nothing was written."
