@@ -1498,6 +1498,12 @@
     },
     "control_stopped": {
       "message": "Home Assistant is stopping and has handed the inverter back; nothing was sent."
+    },
+    "reconnect_failed": {
+      "message": "Could not reconnect to the inverter. The next try is in 30 s."
+    },
+    "read_failed": {
+      "message": "Could not read the inverter. The entities stay unavailable until the next read is successful."
     }
   }
 }
