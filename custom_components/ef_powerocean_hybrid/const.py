@@ -386,6 +386,7 @@ REGISTERS_BY_KEY: Final = {register.key: register for register in MODBUS_REGISTE
 # from a reading the checks distrust is not shown either.
 DERIVED_FROM: Final[dict[str, frozenset[str]]] = {
     "bat_remaining": frozenset({"battery_soc"}),
+    "solar_surplus": frozenset({"solar_power", "house_power"}),
     **{
         f"pv{number}_power": frozenset({f"pv{number}_voltage", f"pv{number}_current"})
         for number in (1, 2, 3)
@@ -461,6 +462,12 @@ SENSOR_MAP: list[SensorDef] = [
     ],
     SensorDef(
         key="solar_power",
+        unit=UnitOfPower.WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    SensorDef(
+        key="solar_surplus",
         unit=UnitOfPower.WATT,
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,

@@ -174,3 +174,15 @@ async def test_ocean_2_plus_uses_configured_export_cap_and_omits_effective(
         reports_effective_feed_cap=model.traits.reports_effective_feed_cap,
     )
     assert derived[const.FEED_IN_POWER_MAX_KEY] == 0.0
+
+
+async def test_solar_surplus_sensor_is_set_up_and_derived_from_solar_and_house(
+    hass,
+) -> None:
+    added = await _modbus_sensors(hass, "modbus")
+    surplus = next(e for e in added if e._definition.key == "solar_surplus")
+
+    assert surplus.native_unit_of_measurement == "W"
+    assert const.DERIVED_FROM["solar_surplus"] == frozenset(
+        {"solar_power", "house_power"}
+    )
