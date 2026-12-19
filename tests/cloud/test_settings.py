@@ -615,6 +615,24 @@ async def test_backup_reserve_not_sent_without_dev_soc(
     assert _client().soc_limit_commands == []
 
 
+async def test_backup_reserve_without_reported_charge_limit(
+    hass: HomeAssistant, cloud_entry: MockConfigEntry, set_up_hybrid: SetUp
+) -> None:
+    # Some PowerOcean report no charge limit, neither via HTTP nor MQTT
+    # (niltrip/powerocean#227).
+    response = copy.deepcopy(model86_response())
+    del response["data"]["quota"]["JTS1_EMS_CHANGE_REPORT"]["sysBatChgUpLimit"]
+    await _setup(hass, cloud_entry, set_up_hybrid, api=FakeApi(fetch=[response]))
+
+    assert _state(hass, CLOUD_BACKUP_NUMBER) == "5"
+    assert _state(hass, f"{CLOUD_SN}_solar_surplus") == "100"
+
+    await _set(hass, CLOUD_BACKUP_NUMBER, 16)
+
+    # Charge limit 100, as the app sends it.
+    assert _client().soc_limit_commands == [(100, 16, 100)]
+
+
 async def test_set_backup_reserve_without_acknowledgement(
     hass: HomeAssistant, cloud_entry: MockConfigEntry, set_up_hybrid: SetUp
 ) -> None:

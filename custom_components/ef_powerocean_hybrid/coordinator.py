@@ -719,7 +719,11 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # ── Check Connection, if not -> start reconnection ──
         if not self._modbus_client.connected and not await self.async_reconnect():
-            raise UpdateFailed("Reconnect failed!")
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="cannot_connect",
+                translation_placeholders={"host": self.host, "port": str(self.port)},
+            )
 
         try:
             # The reconnect above has its own backoff, so it is not budgeted.
@@ -1323,16 +1327,15 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._status = CoordinatorStatus.RECONNECT_FAILED
             await self.async_poll_failed(answers)
             raise UpdateFailed(
-                "Could not reconnect to the inverter; retrying in 30 s",
+                translation_domain=DOMAIN,
+                translation_key="reconnect_failed",
                 retry_after=30,
             ) from err
 
         if raw_data is None:
             self._status = CoordinatorStatus.READ_FAILED
             await self.async_poll_failed(answers)
-            raise UpdateFailed(
-                "Read failed; entities stay unavailable until the next successful read."
-            )
+            raise UpdateFailed(translation_domain=DOMAIN, translation_key="read_failed")
         outage.async_answered(self.hass, self.config_entry)
 
         try:
@@ -1341,10 +1344,12 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     raw_data["battery_capacity"]
                 )
             self._size_battery_limits(raw_data.get("battery_capacity"))
+            with_grid_energy, measured = self._with_grid_energy(raw_data)
             result = self._energy_processor.validate_totals(
-                self._with_grid_energy(raw_data),
+                with_grid_energy,
                 self._last_checked_data,
                 self._last_checked_time,
+                measured,
             )
             result.update(self._direction_totals(result))
             result.update(self._energy_processor.raw_daily_values(raw_data))
@@ -1398,12 +1403,16 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._status = CoordinatorStatus.PROCESSING_FAILED
             raise
 
-    def _with_grid_energy(self, raw_data: Mapping[str, Any]) -> dict[str, Any]:
-        """Return the device's readings, offset, with the grid totals to validate.
+    def _with_grid_energy(
+        self, raw_data: Mapping[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, float]]:
+        """Return the device's readings, offset, with the grid totals to validate,
+        and the grid energy Grid Power measured since the last poll.
 
         With grid energy calculated, the grid totals are integrated from Grid Power
         instead. They already continue from the totals published, so no offset is
-        added to them. The (Device) sensors still show what the inverter reports.
+        added to them, and Grid Power cannot check them. The (Device) sensors still
+        show what the inverter reports.
         """
         integrator = self._grid_energy
         if not self._ena_calc_grid_energy:
@@ -1423,12 +1432,16 @@ class EcoflowCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if "grid_power" in self.control.reading_checks.distrusted
             else raw_data.get("grid_power")
         )
-        kwh = sum(integrator.add(power, now))
-        integrator.observe_registers(raw_data, kwh, now)
+        imported, exported = integrator.add(power, now)
+        integrator.observe_registers(raw_data, imported + exported, now)
         result = self._energy_processor.apply_offsets(raw_data)
         if integrator.active:
             result.update(integrator.totals())
-        return result
+            return result, {}
+        return result, {
+            "grid_import_total": imported,
+            "grid_export_total": exported,
+        }
 
     def _direction_totals(self, result: Mapping[str, Any]) -> dict[str, float]:
         """Share the battery totals' rises between the directions.

@@ -19,7 +19,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Final, NamedTuple
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
-from homeassistant.components.number import NumberDeviceClass
+from homeassistant.components.number import NumberDeviceClass, NumberMode
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import EntityCategory, UnitOfEnergy
 
@@ -276,6 +276,9 @@ MODEL_TRAITS: Final[Mapping[InverterModel, ModelTraits]] = {
         energy_in_watt_hours=True,
         rejects_unimplemented=True,
         guard_tracks_setpoints=True,
+        # 40609 holds a voltage as a float, such as 236 V read as 82796 W, or 0,
+        # whatever the cap (issue #144).
+        reports_effective_feed_cap=False,
         # Fixes energy counters stored in kW before this fix
         energy_state_revision=1,
     ),
@@ -964,6 +967,7 @@ class NumberWritableDef:
     data_type: RegisterType = RegisterType.UINT16
     unit: str | None = None
     device_class: NumberDeviceClass | None = None
+    mode: NumberMode | None = None
     # Not implemented on every model: hidden from the entity list unless enabled.
     advanced: bool = False
     # Models whose firmware stores the write but never acts on it. Writing anyway

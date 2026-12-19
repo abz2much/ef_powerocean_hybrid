@@ -55,6 +55,11 @@ WITNESS_MIN_READS: Final = 3
 WITNESS_TOLERANCE_KWH: Final = 0.02
 WITNESS_TOLERANCE_SHARE: Final = 0.02
 
+# A total may rise this much more than its power measured: the counter and the
+# power reading can differ by a few percent, and a step adds its resolution.
+MEASURED_SHARE: Final = 1.25
+MEASURED_SLACK_KWH: Final = 0.1
+
 
 @dataclass(slots=True)
 class WitnessRun:
@@ -146,6 +151,9 @@ class EnergyProcessor:
         # Totals held on their latest read, with what the device reported. Not
         # saved: the next poll after a restart finds them again.
         self.held: dict[str, HeldTotal] = {}
+        # The energy each total's power measured since the total last rose. Not
+        # saved: after a restart the budget starts from the last poll.
+        self.measured: dict[str, float] = {}
         # Totals moved without energy flowing since the last pop_corrected(): an
         # offset change, a device value taken, a first read or held 0 given way.
         self.corrected: set[str] = set()
@@ -217,6 +225,7 @@ class EnergyProcessor:
             self.held.pop(key, None)
             self.first_reads.pop(key, None)
             self.witness_runs.pop(key, None)
+            self.measured.pop(key, None)
             self.corrected.add(key)
             _LOGGER.info(
                 "Offset of %s changed from %s to %s kWh; it continues from %s kWh",
@@ -250,12 +259,15 @@ class EnergyProcessor:
         raw_data: Mapping[str, Any],
         previous_data: Mapping[str, Any],
         previous_time: datetime | None,
+        measured: Mapping[str, float] | None = None,
     ) -> dict[str, Any]:
         """Validate lifetime energy counters against physical plausibility.
 
         A lifetime counter never decreases, and it can rise at most as fast as
-        the configured maximum power allows. Implausible or missing readings
-        are replaced with the last validated value.
+        the configured maximum power allows, or as much as its power measured
+        since it last rose. *measured* is the energy the power of a total
+        measured since the last poll. Implausible or missing readings are
+        replaced with the last validated value.
         """
         result: dict[str, Any] = dict(raw_data)
 
@@ -268,6 +280,9 @@ class EnergyProcessor:
                     elapsed_seconds,
                 )
                 return dict(previous_data)
+
+        for key, kwh in (measured or {}).items():
+            self.measured[key] = self.measured.get(key, 0.0) + kwh
 
         for energy_sensor in ENERGY_SENSOR_MAP:
             if energy_sensor.is_calculated or energy_sensor.resets_daily:
@@ -329,6 +344,14 @@ class EnergyProcessor:
             max_believable_delta = self._max_believable_energy_delta(
                 energy_sensor, accepted_at, now
             )
+            # The PowerOcean can keep a total flat for hours and then catch up:
+            # what its power measured in that time is believable too.
+            measured_kwh = self.measured.get(key, 0.0)
+            if measured_kwh > 0:
+                max_believable_delta = max(
+                    max_believable_delta,
+                    measured_kwh * MEASURED_SHARE + MEASURED_SLACK_KWH,
+                )
 
             if energy_delta < 0 or energy_delta > max_believable_delta:
                 if (
@@ -349,6 +372,7 @@ class EnergyProcessor:
                     )
                     self.accepted_at[key] = now
                     self.held.pop(key, None)
+                    self.measured.pop(key, None)
                     self._restart_daily_from_device(key)
                     self.corrected.add(key)
                     continue
@@ -359,16 +383,19 @@ class EnergyProcessor:
                 _LOGGER.debug(
                     "Hold implausible %s! (raw energy: %s baseline: %s "
                     "delta energy: %s "
-                    "max delta: %s accepted at: %s)",
+                    "max delta: %s measured: %s accepted at: %s)",
                     key,
                     current_energy,
                     baseline,
                     round(energy_delta, 2),
                     round(max_believable_delta, 4),
+                    round(measured_kwh, 4),
                     accepted_at.time(),
                 )
             else:
                 self.accepted_at[key] = now
+                if energy_delta > 0:
+                    self.measured.pop(key, None)
                 self.held.pop(key, None)
                 self.witness_runs.pop(key, None)
 
@@ -429,6 +456,7 @@ class EnergyProcessor:
                 continue
             self.accepted_at[key] = now
             self.witness_runs.pop(key, None)
+            self.measured.pop(key, None)
             self._restart_daily_from_device(key)
             self.corrected.add(key)
             taken[key] = held.device

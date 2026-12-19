@@ -635,6 +635,21 @@ def test_the_control_word_refuses_bits_with_no_published_meaning(
     write.assert_not_awaited()
 
 
+@pytest.mark.parametrize("bit", (8, 9))
+def test_the_control_word_refuses_the_battery_power_switch(
+    control, monkeypatch: pytest.MonkeyPatch, bit: int
+) -> None:
+    """Bits 8-9 can stop the battery charging or discharging, and the inverter keeps
+    them after control lapses. Nothing here sets them, so none may reach the wire."""
+    write = allow_writes(control, monkeypatch)
+    monkeypatch.setattr(control_module, "CONTROL_COMMAND_BATTERY_SAVER_BIT", bit)
+
+    with pytest.raises(HomeAssistantError):
+        asyncio.run(control.async_set_battery_saver(True))
+
+    write.assert_not_awaited()
+
+
 def test_a_mode_change_cannot_send_off_grid_or_shutdown_bits_either(
     control, monkeypatch: pytest.MonkeyPatch
 ) -> None:

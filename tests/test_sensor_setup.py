@@ -17,6 +17,10 @@ from custom_components.ef_powerocean_hybrid.models import (
     ReserveSource,
 )
 from custom_components.ef_powerocean_hybrid.runtime import HybridData
+from custom_components.ef_powerocean_hybrid.telemetry import (
+    TelemetryData,
+    calculate_derived_values,
+)
 
 
 async def effective_reserve(hass, reserve_in_force):
@@ -87,13 +91,17 @@ async def test_a_modbus_only_entry_has_the_flow_sensors(hass) -> None:
     assert {definition.unit for definition in flows.values()} == {"W"}
 
 
-async def _modbus_sensors(hass, counter_source: str) -> list:
+async def _modbus_sensors(
+    hass,
+    counter_source: str,
+    model: InverterModel = InverterModel.POWEROCEAN_SINGLE_PHASE,
+) -> list:
     coordinator = SimpleNamespace(
         control=SimpleNamespace(
             reserve_native=False, reserve_in_force=(None, None), status=None
         ),
         data={},
-        inverter_model=InverterModel.POWEROCEAN_SINGLE_PHASE,
+        inverter_model=model,
         identity=DeviceIdentity(),
         limits={const.CONF_BATTERY_COUNT: 1},
         connected=True,
@@ -101,7 +109,7 @@ async def _modbus_sensors(hass, counter_source: str) -> list:
     )
     entry = MockConfigEntry(
         domain=const.DOMAIN,
-        entry_id=counter_source,
+        entry_id=f"{counter_source}_{model.value}",
         data={const.CONF_COUNTER_SOURCE: counter_source},
     )
     entry.add_to_hass(hass)
@@ -141,3 +149,49 @@ async def test_no_direction_energy_on_an_entry_counting_from_the_cloud(hass) -> 
 
     assert not {e._definition.key for e in added} & DIRECTION_ENERGY
     assert "bat_charged_total" in {e._definition.key for e in added}
+
+
+async def test_ocean_2_plus_uses_configured_export_cap_and_omits_effective(
+    hass,
+) -> None:
+    """Register 40609 holds a voltage on Ocean 2 Plus, not the export cap (#144)."""
+    model = InverterModel.OCEAN_2_PLUS_SINGLE_PHASE
+    added = await _modbus_sensors(hass, "modbus", model=model)
+    keys = {entity._definition.key for entity in added}
+
+    assert const.FEED_IN_POWER_MAX_EFFECTIVE_KEY not in keys
+    assert const.FEED_IN_POWER_MAX_KEY in keys
+
+    derived = calculate_derived_values(
+        TelemetryData.from_mapping(
+            {
+                "feed_in_power_max_setting": 0.0,
+                "feed_in_power_max_effective": 82796.0,
+            }
+        ),
+        calculate_solar_power=False,
+        startup_voltage=model.traits.startup_voltage,
+        reports_effective_feed_cap=model.traits.reports_effective_feed_cap,
+    )
+    assert derived[const.FEED_IN_POWER_MAX_KEY] == 0.0
+
+
+async def test_solar_surplus_sensor_is_set_up_and_derived_from_solar_and_house(
+    hass,
+) -> None:
+    added = await _modbus_sensors(hass, "modbus")
+    surplus = next(e for e in added if e._definition.key == "solar_surplus")
+
+    assert surplus.native_unit_of_measurement == "W"
+    assert const.DERIVED_FROM["solar_surplus"] == frozenset(
+        {"solar_power", "house_power"}
+    )
+
+
+async def test_a_disabled_number_keeps_its_read_only_sensor(hass) -> None:
+    keys = {entity._definition.key for entity in await _modbus_sensors(hass, "modbus")}
+
+    # The breaker number starts disabled, so the sensor is what shows the value.
+    assert "breaker_capacity" in keys
+    # The LED number is enabled and shows the value itself.
+    assert "device_led_brightness" not in keys

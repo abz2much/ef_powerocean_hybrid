@@ -457,13 +457,13 @@ class ControlTest:
         await self._restore_setpoints(originals)
         last_beat = self._heartbeat.last_success if self._heartbeat else None
         await self._stop_heartbeat()
+        # Handed back: nothing is left for the clean-up to undo, and a write from
+        # it would renew the window.
+        self._wrote = False
         took = await self._wait_for(
             lambda frame: frame.get("device_modbus_control") is False,
             self._timing.handback_s,
         )
-        # Handed back: nothing is left for the clean-up to undo, and a write from
-        # it would renew the window.
-        self._wrote = False
         since = (dt.now() - last_beat).total_seconds() if last_beat else None
         if took is not None and since is not None:
             report.handback_s = round(since, 1)

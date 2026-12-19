@@ -316,6 +316,38 @@ async def test_the_inverter_is_left_on_the_default_method(
 
 
 @pytest.mark.usefixtures("hass")
+async def test_cancelling_during_handback_wait_writes_nothing_more(
+    coordinator: FakeCoordinator, inverter: FakeInverter
+) -> None:
+    """Once hand-back has restored the inverter and stopped the heartbeat, a
+    cancel during the wait must not write again and renew the window.
+    """
+    test = runner(coordinator)
+    waiting = asyncio.Event()
+    original_wait_for = test._wait_for
+    writes_at_wait: int | None = None
+    wrote_at_wait: bool | None = None
+
+    async def wait_for(predicate, timeout_s):
+        nonlocal writes_at_wait, wrote_at_wait
+        if not inverter.beating and predicate({"device_modbus_control": False}):
+            writes_at_wait = len(inverter.writes)
+            wrote_at_wait = test._wrote
+            waiting.set()
+            await asyncio.Future()
+        return await original_wait_for(predicate, timeout_s)
+
+    test._wait_for = wait_for
+    test.async_start(1500)
+    await asyncio.wait_for(waiting.wait(), 5)
+    await test.async_cancel()
+
+    assert writes_at_wait is not None
+    assert wrote_at_wait is False
+    assert len(inverter.writes) == writes_at_wait
+
+
+@pytest.mark.usefixtures("hass")
 async def test_the_report_is_saved_and_kept_for_the_diagnostics(
     coordinator: FakeCoordinator, tmp_path: Path
 ) -> None:

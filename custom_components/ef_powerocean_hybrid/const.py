@@ -6,6 +6,7 @@ from collections.abc import Collection
 from typing import Final
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+from homeassistant.components.number import NumberDeviceClass, NumberMode
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import (
     EntityCategory,
@@ -54,6 +55,14 @@ EVENT_READING_CHECK_FAILED: Final = f"{DOMAIN}_reading_check_failed"
 EVENT_READING_CHECK_CLEARED: Final = f"{DOMAIN}_reading_check_cleared"
 # Read on a reconnect, so it often marks the end of an outage an update caused.
 EVENT_FIRMWARE_CHANGED: Final = f"{DOMAIN}_firmware_changed"
+EVENTS: Final = (
+    EVENT_COMMAND_EXPIRED,
+    EVENT_CONTROL_TEST_STARTED,
+    EVENT_CONTROL_TEST_FINISHED,
+    EVENT_READING_CHECK_FAILED,
+    EVENT_READING_CHECK_CLEARED,
+    EVENT_FIRMWARE_CHANGED,
+)
 ATTR_FROM: Final = "from"
 ATTR_TO: Final = "to"
 ATTR_STATUS: Final = "status"
@@ -155,11 +164,13 @@ HEARTBEAT_UNSUPPORTED_RETRY_S: Final = 900
 # 40534, write-only. Bit 0 forces the system off-grid and bit 1 shuts it down, so a
 # command touching either is refused before it reaches the wire, as is one touching
 # bit 2 or bits 10-31, whose meanings EcoFlow has not published. Bit 3 is the
-# battery saver switch, bits 4-7 select the control method and bits 8-9 are the
-# battery power switch; the setpoint registers only take effect while their control
-# method is selected here.
+# battery saver switch and bits 4-7 select the control method; the setpoint
+# registers only take effect while their control method is selected here. Bits 8-9
+# are the battery power switch, which can stop the battery charging or discharging
+# and outlives control; nothing here sets them or releases them, so they are refused
+# too.
 CONTROL_COMMAND_REGISTER: Final = 40534
-CONTROL_COMMAND_UNSAFE_BITS: Final = 0xFFFF_FC07
+CONTROL_COMMAND_UNSAFE_BITS: Final = 0xFFFF_FF07
 CONTROL_COMMAND_BATTERY_SAVER_BIT: Final = 3
 CONTROL_COMMAND_METHOD_SHIFT: Final = 4
 CONTROL_COMMAND_METHOD_MASK: Final = 0xF
@@ -376,6 +387,7 @@ REGISTERS_BY_KEY: Final = {register.key: register for register in MODBUS_REGISTE
 # from a reading the checks distrust is not shown either.
 DERIVED_FROM: Final[dict[str, frozenset[str]]] = {
     "bat_remaining": frozenset({"battery_soc"}),
+    "solar_surplus": frozenset({"solar_power", "house_power"}),
     **{
         f"pv{number}_power": frozenset({f"pv{number}_voltage", f"pv{number}_current"})
         for number in (1, 2, 3)
@@ -451,6 +463,12 @@ SENSOR_MAP: list[SensorDef] = [
     ],
     SensorDef(
         key="solar_power",
+        unit=UnitOfPower.WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    SensorDef(
+        key="solar_surplus",
         unit=UnitOfPower.WATT,
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,
@@ -1193,5 +1211,22 @@ WRITABLE_NUMBERS_MAP: list[NumberWritableDef] = [
         max_value=100.0,
         step=10.0,
         unit=UNIT_OF_RATIO,
+    ),
+    # The V1.0 protocol has it read-only, EcoFlow's register schema read-write. The
+    # inverter keeps its own copy for Modbus mode, so a breaker changed in the app
+    # may never reach it (issue #144). Off by default: set too high, the inverter
+    # no longer protects the breaker.
+    NumberWritableDef(
+        key="breaker_capacity_control",
+        read_key="breaker_capacity",
+        name="Circuit Breaker Capacity Setting",
+        register=REGISTERS_BY_KEY["breaker_capacity"].address,
+        min_value=5.0,
+        max_value=400.0,
+        step=1.0,
+        unit=UnitOfElectricCurrent.AMPERE,
+        device_class=NumberDeviceClass.CURRENT,
+        mode=NumberMode.BOX,
+        advanced=True,
     ),
 ]

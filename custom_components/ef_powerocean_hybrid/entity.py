@@ -38,7 +38,8 @@ class EcoFlowBaseEntity[DefinitionT: EntityDef](CoordinatorEntity[EcoflowCoordin
     def device_info(self) -> DeviceInfo:
         """Return Home Assistant device info."""
         identity = self.coordinator.identity
-        # Device infos are dataclasses from Home Assistant 2027.12 on, so the
+        # Device infos are dataclasses from Home Assistant 2026.11 on (dict-style
+        # use is deprecated from 2026.12 and stops working in 2027.12), so the
         # firmware is passed in rather than set as a key afterwards. Left out
         # while unknown, so it does not clear a version the registry holds.
         identifiers = {(DOMAIN, self._system_id)}
