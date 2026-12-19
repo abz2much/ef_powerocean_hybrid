@@ -11,7 +11,7 @@ from typing import Any, cast
 from unittest.mock import Mock
 
 import pytest
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.const import ATTR_RESTORED, STATE_UNAVAILABLE
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
@@ -187,7 +187,36 @@ def test_only_readings_count_as_unexpectedly_unavailable() -> None:
         )
         for domain, key in (("sensor", "pv2_voltage"), ("number", "charge_power"))
     ]
-    states = SimpleNamespace(get=lambda _: SimpleNamespace(state=STATE_UNAVAILABLE))
+    states = SimpleNamespace(
+        get=lambda _: SimpleNamespace(state=STATE_UNAVAILABLE, attributes={})
+    )
+
+    keys = watchdog.unavailable_keys(
+        cast(Any, SimpleNamespace(states=states)),
+        cast(Any, SimpleNamespace(entry_id="entry", unique_id=None)),
+        entries,
+    )
+
+    assert keys == {"pv2_voltage"}
+
+
+def test_a_leftover_registry_entry_is_not_unexpectedly_unavailable() -> None:
+    """A sensor the model no longer has stays in the registry as restored."""
+    entries = [
+        SimpleNamespace(
+            domain="sensor",
+            unique_id=f"entry_{key}",
+            entity_id=f"sensor.{key}",
+            disabled_by=None,
+        )
+        for key in ("feed_in_power_max_percent", "pv2_voltage")
+    ]
+    attributes = {"sensor.feed_in_power_max_percent": {ATTR_RESTORED: True}}
+    states = SimpleNamespace(
+        get=lambda entity_id: SimpleNamespace(
+            state=STATE_UNAVAILABLE, attributes=attributes.get(entity_id, {})
+        )
+    )
 
     keys = watchdog.unavailable_keys(
         cast(Any, SimpleNamespace(states=states)),
@@ -208,7 +237,9 @@ def test_unavailable_readings_are_found_by_the_serial_they_are_keyed_by() -> Non
             disabled_by=None,
         )
     ]
-    states = SimpleNamespace(get=lambda _: SimpleNamespace(state=STATE_UNAVAILABLE))
+    states = SimpleNamespace(
+        get=lambda _: SimpleNamespace(state=STATE_UNAVAILABLE, attributes={})
+    )
 
     keys = watchdog.unavailable_keys(
         cast(Any, SimpleNamespace(states=states)),
