@@ -119,6 +119,11 @@ SOC_LIMITS = {
     "sysBatDsgDownLimit": "_EMS_CHANGE_REPORT",
     "devSoc": "_EMS_PARAM_CHANGE_REPORT",
 }
+# Charge limit 96/112 sends along when the system reports none: the PowerOcean
+# Plus (niltrip/powerocean#196) and some PowerOcean (niltrip/powerocean#227)
+# report none, the app sent 100 to the Plus; every system that reports one
+# reports 100.
+DEFAULT_CHARGE_LIMIT = 100
 # Settings only known from the MQTT reports (EMS parameter change report).
 MQTT_SETTINGS = ("batterySaveMode", "sysZone")
 # How often the schedules are asked for (the system does not report changes,
@@ -276,6 +281,7 @@ class CloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             msg = f"Unexpected cloud response: {err}"
             raise UpdateFailed(msg) from err
         self.soc_limits = soc_limits_of(response)
+        self.soc_limits.setdefault("sysBatChgUpLimit", DEFAULT_CHARGE_LIMIT)
         self._take_http_schedules(response)
         self._update_firmware(result.firmware)
         self._note_report_times(values)
