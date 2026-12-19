@@ -49,8 +49,9 @@ niltrip/powerocean (2026.12.17).
 - Cloud backup reserve and surplus solar settings now default the charge limit
   (`sysBatChgUpLimit`) to 100 % when the system omits it, matching the EcoFlow
   app, instead of leaving those numbers unavailable.
-- Cancelling a control test while waiting for hand-back no longer leaves the
-  test marked as having pending writes to restore.
+- Cancelling a control test while it waits for the hand-back no longer writes
+  the default method and setpoints again, which used to renew the control window
+  and delay the hand-back.
 
 ## 1.2.3
 
