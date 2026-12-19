@@ -84,3 +84,18 @@ async def test_the_battery_reserve_says_whether_it_is_native(hass) -> None:
     assert native.extra_state_attributes == {"implementation": "native"}
     # The inverter keeps it without us, so it needs no Modbus control.
     assert native._definition.availability is None
+
+
+async def test_the_breaker_capacity_starts_disabled_and_writes_40540(hass) -> None:
+    breaker = next(
+        entity
+        for entity in await set_up(hass, native=False)
+        if entity._definition.key == "breaker_capacity_control"
+    )
+
+    # Set too high, the inverter stops protecting the breaker: opt in only.
+    assert breaker.entity_registry_enabled_default is False
+    assert breaker._definition.register == 40540
+    assert breaker.mode == "box"
+    assert (breaker.native_min_value, breaker.native_max_value) == (5.0, 400.0)
+    assert breaker.native_unit_of_measurement == "A"

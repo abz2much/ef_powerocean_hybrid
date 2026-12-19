@@ -19,7 +19,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Final, NamedTuple
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
-from homeassistant.components.number import NumberDeviceClass
+from homeassistant.components.number import NumberDeviceClass, NumberMode
 from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import EntityCategory, UnitOfEnergy
 
@@ -967,6 +967,7 @@ class NumberWritableDef:
     data_type: RegisterType = RegisterType.UINT16
     unit: str | None = None
     device_class: NumberDeviceClass | None = None
+    mode: NumberMode | None = None
     # Not implemented on every model: hidden from the entity list unless enabled.
     advanced: bool = False
     # Models whose firmware stores the write but never acts on it. Writing anyway

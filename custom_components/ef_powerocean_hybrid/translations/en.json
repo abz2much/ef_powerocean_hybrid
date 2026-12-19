@@ -1195,6 +1195,9 @@
       "device_led_brightness_control": {
         "name": "LED Brightness"
       },
+      "breaker_capacity_control": {
+        "name": "Circuit Breaker Capacity Setting"
+      },
       "backup_reserve": {
         "name": "Backup reserve"
       },

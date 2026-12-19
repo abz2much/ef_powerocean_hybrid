@@ -243,7 +243,7 @@ class EcoFlowGenericNumber(EcoFlowBaseEntity[NumberWritableDef], NumberEntity):
         self._attr_native_step = definition.step
         self._attr_native_unit_of_measurement = definition.unit
         self._attr_device_class = definition.device_class
-        self._attr_mode = (
+        self._attr_mode = definition.mode or (
             NumberMode.BOX
             if definition.max_value - definition.min_value > SLIDER_MAX_RANGE
             else NumberMode.SLIDER

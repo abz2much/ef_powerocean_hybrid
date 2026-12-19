@@ -186,3 +186,12 @@ async def test_solar_surplus_sensor_is_set_up_and_derived_from_solar_and_house(
     assert const.DERIVED_FROM["solar_surplus"] == frozenset(
         {"solar_power", "house_power"}
     )
+
+
+async def test_a_disabled_number_keeps_its_read_only_sensor(hass) -> None:
+    keys = {entity._definition.key for entity in await _modbus_sensors(hass, "modbus")}
+
+    # The breaker number starts disabled, so the sensor is what shows the value.
+    assert "breaker_capacity" in keys
+    # The LED number is enabled and shows the value itself.
+    assert "device_led_brightness" not in keys
