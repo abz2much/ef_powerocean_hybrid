@@ -355,7 +355,13 @@ async def _after_retry_delay(
 ) -> None:
     freezer.tick(timedelta(minutes=5, seconds=1))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    # The retry starts MQTT as an entry background task.
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _slow_start(self: FakeMqtt) -> None:
+    threading.Event().wait(0.2)
+    self.started = True
 
 
 async def test_start_retried_every_5_minutes_after_a_failure(
@@ -379,7 +385,10 @@ async def test_start_retried_every_5_minutes_after_a_failure(
     assert caplog.text.count("MQTT not started") == 1
 
     api.mqtt_credentials = CREDENTIALS
-    await _after_retry_delay(hass, freezer)
+    # The retry runs in the background and a real start takes a while, so a slow
+    # start proves the wait covers it.
+    with patch.object(FakeMqtt, "start", _slow_start):
+        await _after_retry_delay(hass, freezer)
 
     assert api.credential_requests == 3
     (client,) = FakeMqtt.instances

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Tests and CI
+
+- The MQTT retry test no longer fails at random. The retry starts MQTT as a
+  background task, which the test did not wait for, so it sometimes checked the
+  connection before the start had finished.
+
 ## 1.3.0
 
 Ported from EF-PowerOcean-TcpModbus (up to 2.14.2 and fault-code names) and
