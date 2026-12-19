@@ -62,11 +62,14 @@ async def test_a_language_without_names_falls_back_to_english(
 @pytest.mark.parametrize(
     ("code", "name"),
     (
+        (75, "PV1 bus slow undervoltage"),
         (80, "PV3 hardware overcurrent"),
+        (145, "Grid relay overcurrent alarm"),
+        (149, "BACKUP port overload warning (grid-connected operation)"),
         (256, "Battery temperature too low"),
         (583, "Energy storage module knob OFF"),
     ),
 )
 def test_names_the_codes_the_tcpmodbus_integration_added(code: int, name: str) -> None:
-    """Named in EF-PowerOcean-TcpModbus 2.12.0."""
+    """Named in EF-PowerOcean-TcpModbus 2.12.0 and 2.14.2+."""
     assert _fault_names(COMPONENT / "translations" / "en.json")[str(code)] == name
