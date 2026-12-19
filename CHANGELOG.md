@@ -10,9 +10,6 @@
 
 ## 1.3.0
 
-Ported from EF-PowerOcean-TcpModbus (up to 2.14.2 and fault-code names) and
-niltrip/powerocean (2026.12.17).
-
 ### Added
 
 - **Solar Surplus** sensor (`solar_surplus`): Solar Power minus House Power in W
