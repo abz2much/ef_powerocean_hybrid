@@ -307,17 +307,17 @@ async def test_naming_the_inverter_twice_says_so(
         )
 
 
-async def test_unknown_entity_is_refused(
-    hass: HomeAssistant, inverter: SimpleNamespace
-) -> None:
+@pytest.mark.usefixtures("inverter")
+async def test_unknown_entity_is_refused(hass: HomeAssistant) -> None:
     with pytest.raises(ServiceValidationError) as raised:
         await call(hass, entity_id="sensor.not_mine", mode="automatic")
 
     assert raised.value.translation_key == "unknown_entity"
 
 
+@pytest.mark.usefixtures("inverter")
 async def test_cloud_only_entity_raises_no_modbus_connection(
-    hass: HomeAssistant, inverter: SimpleNamespace
+    hass: HomeAssistant,
 ) -> None:
     cloud_only = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
     cloud_only.add_to_hass(hass)
@@ -330,8 +330,9 @@ async def test_cloud_only_entity_raises_no_modbus_connection(
     assert raised.value.translation_key == "no_modbus_connection"
 
 
+@pytest.mark.usefixtures("inverter")
 async def test_several_modbus_inverters_require_a_target(
-    hass: HomeAssistant, inverter: SimpleNamespace
+    hass: HomeAssistant,
 ) -> None:
     second = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
     second.add_to_hass(hass)

@@ -78,9 +78,7 @@ async def test_battery_pack_and_cloud_only_devices_offer_no_triggers(
     assert [
         t for t in automations[battery_pack.id] if t["domain"] == const.DOMAIN
     ] == []
-    assert [
-        t for t in automations[cloud_only_id] if t["domain"] == const.DOMAIN
-    ] == []
+    assert [t for t in automations[cloud_only_id] if t["domain"] == const.DOMAIN] == []
 
 
 def test_every_trigger_has_an_english_name() -> None:

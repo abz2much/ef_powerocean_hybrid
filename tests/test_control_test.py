@@ -337,7 +337,7 @@ async def test_cancelling_during_handback_wait_writes_nothing_more(
             await asyncio.Future()
         return await original_wait_for(predicate, timeout_s)
 
-    test._wait_for = wait_for  # type: ignore[method-assign]
+    test._wait_for = wait_for
     test.async_start(1500)
     await asyncio.wait_for(waiting.wait(), 5)
     await test.async_cancel()
