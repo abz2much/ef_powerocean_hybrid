@@ -1,9 +1,12 @@
 set_battery_command:
   fields:
     device_id:
-      required: true
       selector:
         device:
+          integration: ef_powerocean_hybrid
+    entity_id:
+      selector:
+        entity:
           integration: ef_powerocean_hybrid
     mode:
       required: true
@@ -42,9 +45,12 @@ set_battery_command:
 run_control_test:
   fields:
     device_id:
-      required: true
       selector:
         device:
+          integration: ef_powerocean_hybrid
+    entity_id:
+      selector:
+        entity:
           integration: ef_powerocean_hybrid
     confirm:
       required: true
@@ -62,9 +68,12 @@ run_control_test:
 cancel_control_test:
   fields:
     device_id:
-      required: true
       selector:
         device:
+          integration: ef_powerocean_hybrid
+    entity_id:
+      selector:
+        entity:
           integration: ef_powerocean_hybrid
 
 add_schedule:

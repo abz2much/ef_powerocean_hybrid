@@ -12,6 +12,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_get_all_descriptions
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
@@ -41,7 +42,23 @@ def inverter(hass: HomeAssistant) -> SimpleNamespace:
     )
     services.async_setup_services(hass)
     return SimpleNamespace(
-        device_id=device.id, control=control, control_test=control_test
+        entry=entry,
+        device_id=device.id,
+        control=control,
+        control_test=control_test,
+    )
+
+
+def _battery_mode_entity(hass: HomeAssistant, entry: MockConfigEntry) -> str:
+    return (
+        er.async_get(hass)
+        .async_get_or_create(
+            "select",
+            DOMAIN,
+            f"{entry.entry_id}_battery_mode",
+            config_entry=entry,
+        )
+        .entity_id
     )
 
 
@@ -243,3 +260,98 @@ async def test_the_action_follows_the_schedules(
 
     inverter.control.async_follow_schedules.assert_awaited_once_with()
     inverter.control.async_set_command.assert_not_awaited()
+
+
+async def test_an_action_can_name_the_inverter_by_one_of_its_entities(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    entity_id = _battery_mode_entity(hass, inverter.entry)
+
+    await call(hass, entity_id=entity_id, mode="charge_battery", power=1500)
+
+    inverter.control.async_set_command.assert_awaited_once_with(
+        ControlFeature.CHARGE_BATTERY,
+        power=1500.0,
+        charge_limit_soc=None,
+        expire_in_s=None,
+    )
+
+
+async def test_an_action_with_no_target_uses_the_only_modbus_inverter(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    # A cloud-only entry alongside it does not count as a second Modbus inverter.
+    cloud_only = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
+    cloud_only.add_to_hass(hass)
+    cloud_only.runtime_data = HybridData(modbus=None, cloud=cast(Any, object()))
+
+    await call(hass, mode="automatic")
+
+    inverter.control.async_set_command.assert_awaited_once_with(
+        ControlFeature.AUTOMATIC,
+        power=None,
+        charge_limit_soc=None,
+        expire_in_s=None,
+    )
+
+
+async def test_naming_the_inverter_twice_says_so(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    with pytest.raises(vol.Invalid, match="not both"):
+        await call(
+            hass,
+            device_id=inverter.device_id,
+            entity_id=_battery_mode_entity(hass, inverter.entry),
+            mode="automatic",
+        )
+
+
+async def test_unknown_entity_is_refused(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    with pytest.raises(ServiceValidationError) as raised:
+        await call(hass, entity_id="sensor.not_mine", mode="automatic")
+
+    assert raised.value.translation_key == "unknown_entity"
+
+
+async def test_cloud_only_entity_raises_no_modbus_connection(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    cloud_only = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
+    cloud_only.add_to_hass(hass)
+    cloud_only.runtime_data = HybridData(modbus=None, cloud=cast(Any, object()))
+    entity_id = _battery_mode_entity(hass, cloud_only)
+
+    with pytest.raises(ServiceValidationError) as raised:
+        await call(hass, entity_id=entity_id, mode="automatic")
+
+    assert raised.value.translation_key == "no_modbus_connection"
+
+
+async def test_several_modbus_inverters_require_a_target(
+    hass: HomeAssistant, inverter: SimpleNamespace
+) -> None:
+    second = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
+    second.add_to_hass(hass)
+    second.runtime_data = HybridData(modbus=cast(Any, SimpleNamespace()))
+
+    with pytest.raises(ServiceValidationError) as raised:
+        await call(hass, mode="automatic")
+
+    assert raised.value.translation_key == "inverter_required"
+
+
+async def test_without_a_modbus_inverter_set_up_there_is_none_to_use(
+    hass: HomeAssistant,
+) -> None:
+    cloud_only = MockConfigEntry(domain=DOMAIN, state=ConfigEntryState.LOADED)
+    cloud_only.add_to_hass(hass)
+    cloud_only.runtime_data = HybridData(modbus=None, cloud=cast(Any, object()))
+    services.async_setup_services(hass)
+
+    with pytest.raises(ServiceValidationError) as raised:
+        await call(hass, mode="automatic")
+
+    assert raised.value.translation_key == "no_inverter"
