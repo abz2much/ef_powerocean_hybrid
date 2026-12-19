@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
+
+Ported from EF-PowerOcean-TcpModbus (up to 2.14.2 and fault-code names) and
+niltrip/powerocean (2026.12.17).
+
+### Added
+
+- **Solar Surplus** sensor (`solar_surplus`): Solar Power minus House Power in W
+  (Modbus only), whether the surplus charges the battery or is exported.
+- **Device triggers** for the integration's six events on the inverter device of
+  Modbus entries (not offered on battery-pack sub-devices or cloud-only entries).
+- **Writable Circuit Breaker Capacity Setting** number (`breaker_capacity_control`,
+  register 40540, 5 to 400 A, box mode, disabled by default). The read-only
+  Circuit Breaker Capacity sensor stays visible while the number is disabled.
+- **Surplus solar blueprint** (`blueprints/automation/ef_powerocean_hybrid/surplus_device.yaml`)
+  and [automation examples](docs/automations.md) covering actions, device triggers
+  and the blueprint.
+- Names for fault codes 75 (PV1 bus slow undervoltage), 145 (Grid relay
+  overcurrent alarm) and 149 (BACKUP port overload warning, grid-connected
+  operation).
 
 ### Changed
 
@@ -9,6 +28,29 @@
   keeps it after Home Assistant lets go, even under the EcoFlow app. The
   integration never sets it, so nothing changes in use; this stops a future
   bug from leaving the battery stuck.
+- The `set_battery_command`, `run_control_test` and `cancel_control_test` actions
+  now accept an `entity_id` of the inverter as well as `device_id`, or neither
+  when only one Modbus inverter is set up.
+- The errors raised for a failed Modbus poll (`cannot_connect`,
+  `reconnect_failed`, `read_failed`) are now translated.
+
+### Fixed
+
+- A grid energy total that catches up after the inverter kept it flat for hours
+  is accepted at once up to what Grid Power measured since it last rose, instead
+  of being held for up to 20 minutes. Unmeasured spikes are still held.
+- The "Entities unavailable after a good poll" watchdog alert ignores restored
+  registry entries for entities the integration no longer creates.
+- On the Ocean 2 Plus Single Phase, the export cap now comes from register 40538
+  and `feed_in_power_max_effective` is no longer created (register 40609 holds a
+  voltage on this model, which read as about 82.8 kW). This changes control on
+  that model: export-limit control (`_device_export_limit`) now uses the real
+  configured cap instead of about 82.8 kW.
+- Cloud backup reserve and surplus solar settings now default the charge limit
+  (`sysBatChgUpLimit`) to 100 % when the system omits it, matching the EcoFlow
+  app, instead of leaving those numbers unavailable.
+- Cancelling a control test while waiting for hand-back no longer leaves the
+  test marked as having pending writes to restore.
 
 ## 1.2.3
 
