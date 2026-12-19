@@ -21,7 +21,7 @@ def test_device_entry_ids_returns_empty_set_when_config_entry_id_is_none() -> No
 
 
 def test_device_entry_ids_falls_back_to_config_entries_on_older_ha() -> None:
-    """Home Assistant versions before 2026.10 expose config_entries, not config_entry_id."""
+    """Home Assistant before 2026.10 exposes config_entries, not config_entry_id."""
     device = SimpleNamespace(config_entries={"entry-1", "entry-2"})
 
     assert device_entry_ids(cast(Any, device)) == {"entry-1", "entry-2"}
