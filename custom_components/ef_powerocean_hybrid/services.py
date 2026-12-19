@@ -17,6 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from .const import ATTR_MODE, CONTROL_FEATURES, DOMAIN, SCHEDULES_OPTION
 from .control_test_core import DEFAULT_TEST_POWER_W, MAX_TEST_POWER_W, MIN_TEST_POWER_W
 from .coordinator import EcoflowConfigEntry, EcoflowCoordinator
+from .ids import device_entry_ids
 from .models import ControlFeature
 from .schedule_services import async_setup_schedule_services
 
@@ -156,17 +157,6 @@ def async_setup_services(hass: HomeAssistant) -> None:
     )
 
 
-def _entry_ids(device: dr.DeviceEntry | dr.ChildDeviceEntry) -> set[str]:
-    """Return the config entries of a device.
-
-    Home Assistant 2026.10 gives a device a single config_entry_id and deprecates
-    config_entries, which older versions still need.
-    """
-    if hasattr(device, "config_entry_id"):
-        return {device.config_entry_id} if device.config_entry_id else set()
-    return set(device.config_entries)
-
-
 def _coordinator_for(
     hass: HomeAssistant, data: Mapping[str, Any]
 ) -> EcoflowCoordinator:
@@ -223,7 +213,7 @@ def _modbus_of(entry: EcoflowConfigEntry) -> EcoflowCoordinator:
 def _coordinator_for_device(hass: HomeAssistant, device_id: str) -> EcoflowCoordinator:
     """Return the coordinator of a device this integration has set up."""
     if device := dr.async_get(hass).async_get(device_id):
-        for entry_id in _entry_ids(device):
+        for entry_id in device_entry_ids(device):
             if entry := _loaded_entry(hass, entry_id):
                 return _modbus_of(entry)
     raise ServiceValidationError(

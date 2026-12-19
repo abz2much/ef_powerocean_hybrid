@@ -20,7 +20,7 @@ from homeassistant.helpers.trigger import TriggerActionType, TriggerInfo
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, EVENTS
-from .ids import system_id
+from .ids import device_entry_ids, system_id
 
 # The trigger type is the event type without the domain, so the names in the
 # translations read like the events.
@@ -36,11 +36,7 @@ def _is_modbus_inverter(hass: HomeAssistant, device_id: str) -> bool:
     device = dr.async_get(hass).async_get(device_id)
     if device is None:
         return False
-    if hasattr(device, "config_entry_id"):
-        entry_ids = {device.config_entry_id} if device.config_entry_id else set()
-    else:
-        entry_ids = set(device.config_entries)
-    for entry_id in entry_ids:
+    for entry_id in device_entry_ids(device):
         entry = hass.config_entries.async_get_entry(entry_id)
         if (
             entry is not None
