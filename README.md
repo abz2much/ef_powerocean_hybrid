@@ -75,6 +75,8 @@ one set up through the cloud alone can add a Modbus address later. Both are unde
   the dashboard card.
 - [Battery control](docs/battery-control.md): Modbus Control, the battery
   modes, the guards, the Schedules mode and the safeguards.
+- [Automations](docs/automations.md): example automations, actions, device
+  triggers and the surplus solar blueprint.
 - [Moving from another integration](docs/migration.md): from
   powerocean_single_phase or EF-PowerOcean-TcpModbus.
 - [Troubleshooting](docs/troubleshooting.md).
