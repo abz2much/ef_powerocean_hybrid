@@ -100,15 +100,20 @@ async def test_a_modbus_entry_has_no_cloud_counters(
 
 
 async def test_a_cloud_counter_keeps_its_last_value_while_the_cloud_is_down(
-    hass: HomeAssistant, cloud_entry: MockConfigEntry, set_up_hybrid: SetUp
+    hass: HomeAssistant,
+    cloud_entry: MockConfigEntry,
+    set_up_hybrid: SetUp,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     api = FakeApi(fetch=[model86_response()])
     await set_up_hybrid(cloud_entry, api)
 
     api.respond(EcoflowConnectionError("down"))
+    freezer.tick(timedelta(minutes=5))
     await cloud_entry.runtime_data.cloud.async_refresh()
     await hass.async_block_till_done()
 
+    assert not cloud_entry.runtime_data.cloud.last_update_success
     assert float(_state(hass, CHARGED).state) == 3300.0
 
 
@@ -284,6 +289,29 @@ async def test_a_believable_rise_after_a_long_cloud_outage_is_taken(
     await hass.async_block_till_done()
 
     assert float(_state(hass, CHARGED).state) == 3350.0
+
+
+async def test_a_believable_rise_after_a_short_cloud_fault_is_taken(
+    hass: HomeAssistant,
+    cloud_entry: MockConfigEntry,
+    set_up_hybrid: SetUp,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A poll that only kept the last values is no new reading to judge from."""
+    api = FakeApi(fetch=[_charged_wh(3_300_000)])
+    await set_up_hybrid(cloud_entry, api)
+    refresh = cloud_entry.runtime_data.cloud.async_refresh
+
+    api.respond(EcoflowConnectionError("down"))
+    freezer.tick(timedelta(seconds=60))
+    await refresh()
+    # 0.1 kWh in 70 s is believable, in the 10 s since the failed poll it is not.
+    api.respond(_charged_wh(3_300_100))
+    freezer.tick(timedelta(seconds=10))
+    await refresh()
+    await hass.async_block_till_done()
+
+    assert float(_state(hass, CHARGED).state) == 3300.1
 
 
 def _without_packs(response: dict[str, Any]) -> dict[str, Any]:

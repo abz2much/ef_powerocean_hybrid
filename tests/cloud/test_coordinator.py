@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
@@ -61,6 +63,52 @@ async def test_a_rejected_request_logs_in_again_once(hass: HomeAssistant) -> Non
 async def test_a_network_error_fails_only_this_update(hass: HomeAssistant) -> None:
     coordinator = _coordinator(hass, FakeApi(fetch=[EcoflowConnectionError("down")]))
 
+    await coordinator.async_refresh()
+
+    assert not coordinator.last_update_success
+
+
+async def test_a_short_network_error_keeps_the_last_values(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    api = FakeApi(fetch=[model86_response()])
+    coordinator = _coordinator(hass, api)
+    await coordinator.async_refresh()
+    values = coordinator.data
+    read_at = coordinator.last_success_at
+
+    api.respond(EcoflowConnectionError("down"))
+    freezer.tick(timedelta(seconds=70))
+    await coordinator.async_refresh()
+
+    assert coordinator.last_update_success
+    assert coordinator.data == values
+    # The values keep their age: held is not read again.
+    assert coordinator.last_success_at == read_at
+
+
+async def test_a_longer_network_error_fails_the_update(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    api = FakeApi(fetch=[model86_response()])
+    coordinator = _coordinator(hass, api)
+    await coordinator.async_refresh()
+
+    api.respond(EcoflowConnectionError("down"))
+    freezer.tick(timedelta(seconds=40))
+    await coordinator.async_refresh()
+    freezer.tick(timedelta(seconds=31))
+    await coordinator.async_refresh()
+
+    assert not coordinator.last_update_success
+
+
+async def test_a_rejected_request_is_not_held(hass: HomeAssistant) -> None:
+    api = FakeApi(fetch=[model86_response()])
+    coordinator = _coordinator(hass, api)
+    await coordinator.async_refresh()
+
+    api.respond(EcoflowApiError("rejected"))
     await coordinator.async_refresh()
 
     assert not coordinator.last_update_success
