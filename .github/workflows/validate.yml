@@ -90,10 +90,12 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install test dependencies
         run: python -m pip install ${{ matrix.requirement }}
+      # habluetooth too: the test plugin patches it, and Home Assistant only pins
+      # it in its constraints, so pip would otherwise take the newest release.
       - name: Install our requirements the way Home Assistant does
         run: |
           python .github/scripts/ha_requirements.py
-          python -m pip install $(python .github/scripts/ha_requirements.py) \
+          python -m pip install $(python .github/scripts/ha_requirements.py) habluetooth \
             --constraint "$(python .github/scripts/ha_requirements.py --constraints)"
           python -m pip check
       - name: Run unit tests
@@ -128,7 +130,7 @@ jobs:
       - name: Install our requirements the way Home Assistant does
         run: |
           python .github/scripts/ha_requirements.py
-          python -m pip install $(python .github/scripts/ha_requirements.py) \
+          python -m pip install $(python .github/scripts/ha_requirements.py) habluetooth \
             --constraint "$(python .github/scripts/ha_requirements.py --constraints)"
           python -m pip check
       - name: Run unit tests
