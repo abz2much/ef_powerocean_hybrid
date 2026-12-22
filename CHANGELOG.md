@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.3.1
+
+### Fixed
+
+- **Cloud entities briefly unavailable**: one failed request to the EcoFlow
+  cloud (timeout, network or server error) made the cloud's entities unavailable
+  until the next good one. The last values now stay for up to 70 seconds while
+  the cloud cannot be reached; a longer outage still makes the entities
+  unavailable, and a rejected request still does so at once. From niltrip's
+  powerocean (#232).
 
 ### Tests and CI
 

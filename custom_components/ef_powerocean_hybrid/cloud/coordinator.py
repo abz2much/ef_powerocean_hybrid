@@ -86,6 +86,9 @@ _LOGGER = logging.getLogger(__name__)
 # The only cloud model this integration reads: the PowerOcean Single Phase.
 CLOUD_MODEL = "86"
 CLOUD_SCAN_INTERVAL = timedelta(seconds=10)
+# How long the last values are kept while the cloud cannot be reached, on top of
+# one scan interval: a single failed request takes up to about 30 s.
+CONNECTION_HOLD = timedelta(seconds=60)
 # How often the system is asked for its full state again (module firmware).
 MQTT_REFRESH_INTERVAL = timedelta(hours=6)
 # How long to wait before connecting again after the MQTT start failed, e.g.
@@ -273,6 +276,8 @@ class CloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.api.token is None:
             await self._async_authorize()
         response = await self._async_fetch()
+        if response is None:
+            return self.data
         self.last_response = response
         try:
             result = parse(response, self.api.sn, self.api.variant)
@@ -1090,11 +1095,22 @@ class CloudCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.report_seen[time_key] = dt_util.utcnow()
             self._report_times[time_key] = current
 
-    async def _async_fetch(self) -> dict[str, Any]:
-        """Fetch the response, logging in again once if it was rejected."""
+    async def _async_fetch(self) -> dict[str, Any] | None:
+        """Fetch the response, logging in again once if it was rejected.
+
+        None if the cloud cannot be reached but the last values are recent
+        enough to keep (CONNECTION_HOLD).
+        """
         try:
             return await self.api.fetch_raw()
         except EcoflowConnectionError as err:
+            if (
+                self.last_success_at is not None
+                and dt_util.utcnow() - self.last_success_at
+                <= CONNECTION_HOLD + CLOUD_SCAN_INTERVAL
+            ):
+                _LOGGER.debug("%s, keeping the last values", err)
+                return None
             msg = f"EcoFlow cloud not reachable: {err}"
             raise UpdateFailed(msg) from err
         except EcoflowApiError as err:

@@ -21,7 +21,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.util import dt as dt_util
 
 from .catalogue import CATALOGUE_86, CatalogueEntry, CloudSource, cloud_value
 from .cloud.coordinator import CloudCoordinator
@@ -310,8 +309,9 @@ class CloudCounter(CoordinatorEntity[CloudCoordinator], RestoreSensor):
         value = cloud_value(self.coordinator.data or {}, self._serial, self._source)
         if not isinstance(value, int | float) or value <= 0:
             return
-        now = dt_util.utcnow()
-        if self._value is not None and self._accepted_at is not None:
+        # Not the clock: a poll that only kept the last values read nothing new.
+        now = self.coordinator.last_success_at
+        if now and self._value is not None and self._accepted_at is not None:
             # Never down: on a total_increasing sensor any drop reads as a
             # meter reset, and the Energy dashboard would count the whole
             # lifetime again. Never faster than the battery can charge either:
